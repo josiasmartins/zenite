@@ -282,7 +282,7 @@ function pedirConfirmacao(linhas, firmware) {
   $("confirmacao").showModal();
   return new Promise((resolver) => {
     $("confirmacao").onclose = () =>
-      resolver($("confirmacao").returnValue === "confirmar" ? $("resposta").value : null);
+      resolver($("confirmacao").returnValue === "confirmar" ? $("palavra").textContent : null);
   });
 }
 
@@ -384,7 +384,8 @@ $("instalar").onclick = async () => {
 };
 
 $("resposta").oninput = () => {
-  $("confirmar").disabled = $("resposta").value !== $("palavra").textContent;
+  // "sim" e "SIM " valem: o que importa é a intenção de quem digitou.
+  $("confirmar").disabled = $("resposta").value.trim().toUpperCase() !== $("palavra").textContent;
 };
 
 async function instalarSelecionadas(palavra) {

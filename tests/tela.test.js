@@ -262,3 +262,14 @@ test("encerrar avisa o servidor e troca a tela", async () => {
   assert.strictEqual(pedidos.at(-1).nome, "sair");
   assert.match(body.textContent, /encerrado/);
 });
+
+test("o Enter na confirmação aciona Instalar, e não Cancelar", () => {
+  const formulario = ler("index.html").match(/<form method="dialog">[\s\S]*?<\/form>/)[0];
+  assert.match(formulario.match(/<button[^>]*>/)[0], /id="confirmar"/);
+});
+
+test("a confirmação aceita minúsculas e espaços, e envia a palavra certa", async () => {
+  const { $, pedidos } = await abrir({ digitar: (p) => ` ${p.toLowerCase()} ` });
+  await clicar(botao($("fabricantes"), "Baixar e instalar"));
+  assert.deepStrictEqual(instalacoes(pedidos), ["id=0&confirmacao=SIM"]);
+});

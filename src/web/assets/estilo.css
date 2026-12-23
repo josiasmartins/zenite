@@ -122,7 +122,7 @@ dialog::backdrop { background: #000c; }
 dialog ul { margin: 14px 0; list-style: disc; padding-left: 20px; }
 dialog label { display: block; margin: 14px 0; }
 dialog input { display: block; width: 100%; margin-top: 6px; }
-.acoes { justify-content: flex-end; }
+.acoes { flex-direction: row-reverse; justify-content: flex-start; }
 @media (max-width: 720px) {
   body { grid-template-columns: minmax(0, 1fr); align-content: start; }
   aside { position: static; height: auto; min-width: 0; }
