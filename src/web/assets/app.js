@@ -1,6 +1,6 @@
 "use strict";
 /* global descricaoCategoria, explicacaoProblema, nomeDoComputador, contarCategorias, filtrar,
-   pecasDaAtualizacao, situacao, seloFabricante, totais, porUrgencia, textoDaAcao, resumoDaOferta, textoDoProgresso, pendentes, palavraDeConfirmacao */
+   pecasDaAtualizacao, situacao, seloFabricante, totais, porUrgencia, textoDaAcao, resumoDaOferta, textoDoProgresso, executarPlano, pendentes, palavraDeConfirmacao */
 
 const token = location.hash.slice(1);
 const $ = (id) => document.getElementById(id);
@@ -11,6 +11,8 @@ const estado = {
   marcadas: new Set(),
   categoria: "",
   ocupado: false,
+  administrador: false,
+  verificado: false,
 };
 
 // Todo texto vindo do sistema ou da internet entra como texto, nunca como HTML.
@@ -63,6 +65,7 @@ async function passo(nome, tarefa) {
 function ocupar(valor) {
   estado.ocupado = valor;
   $("verificar").disabled = valor;
+  $("atualizar-tudo").disabled = valor || !estado.verificado || !estado.administrador;
   document.querySelectorAll(".acao").forEach((b) => (b.disabled = valor));
   atualizarBotao();
 }
@@ -194,6 +197,7 @@ function desenharAtualizacoes() {
 async function carregarHardware() {
   const pc = await api("hardware");
   estado.dispositivos = pc.dispositivos;
+  estado.administrador = pc.administrador;
   $("modelo").textContent = nomeDoComputador(pc.fabricante, pc.modelo);
   $("resumo").replaceChildren(`Placa-mãe ${pc.placaMae} · BIOS ${pc.bios} (${pc.biosData}) `);
   if (pc.suporte) $("resumo").append(link(pc.suporte, "Suporte do fabricante"));
@@ -241,7 +245,11 @@ async function verificar() {
   estado.atualizacoes = [];
   estado.fabricantes = [];
   estado.marcadas.clear();
+  estado.verificado = false;
   desenharAtualizacoes();
+  $("plano").replaceChildren();
+  $("pendentes").replaceChildren();
+  $("tudo-estado").textContent = "Aguarde a verificação terminar.";
   for (const nome of ["hardware", "windows", "fabricantes"]) $(`passo-${nome}`).className = "";
   try {
     await passo("hardware", carregarHardware);
@@ -252,6 +260,10 @@ async function verificar() {
     ]);
     const falha = resultados.find((r) => r.status === "rejected");
     if (falha) avisar(falha.reason.message);
+    estado.verificado = !falha;
+    if (falha) $("tudo-estado").textContent = "A verificação ficou incompleta. Verifique novamente.";
+    else if (!estado.administrador) $("tudo-estado").textContent = "Abra como administrador para atualizar.";
+    else $("tudo-estado").textContent = "Instala drivers e, se houver, a BIOS, com a sua confirmação.";
   } catch (e) {
     avisar(e.message);
   } finally {
@@ -274,6 +286,73 @@ function pedirConfirmacao(linhas, firmware) {
   });
 }
 
+// Mostra o andamento do download a cada segundo, até o relógio ser parado.
+function acompanhar(texto, barra) {
+  return setInterval(async () => {
+    const p = await api("progresso").catch(() => null);
+    if (!p || !p.fase) return;
+    texto.textContent = textoDoProgresso(p);
+    if (p.total) {
+      barra.max = p.total;
+      barra.value = p.baixado;
+    } else {
+      barra.removeAttribute("value");
+    }
+  }, 1000);
+}
+
+async function atualizarTudo() {
+  ocupar(true);
+  avisar("");
+  try {
+    const plano = await api("plano");
+    $("pendentes").replaceChildren(...plano.pendentes.map((p) => criar("li", p)));
+    if (!plano.etapas.length) {
+      $("tudo-estado").textContent = "Não há nada que o Zênite possa instalar agora.";
+      return;
+    }
+    const itens = (firmware) =>
+      plano.etapas.filter((e) => e.firmware === firmware).flatMap((e) => e.itens);
+    const palavras = { drivers: null, firmware: null };
+    if (itens(false).length) {
+      palavras.drivers = await pedirConfirmacao(itens(false), false);
+      if (palavras.drivers === null) return;
+    }
+    if (itens(true).length) palavras.firmware = await pedirConfirmacao(itens(true), true);
+
+    const linhas = plano.etapas.map((e) => {
+      const li = criar("li");
+      li.append(criar("strong", e.nome), criar("small", "Aguardando"));
+      return li;
+    });
+    $("plano").replaceChildren(...linhas);
+    $("tudo-estado").textContent = "Atualizando. Não desligue o computador.";
+    const barra = criar("progress");
+    let relogio;
+    const falhas = await executarPlano(plano.etapas, palavras, api, (i, situacao, texto) => {
+      clearInterval(relogio);
+      const [, detalhe] = linhas[i].children;
+      linhas[i].className = situacao;
+      detalhe.textContent = texto;
+      barra.remove();
+      if (situacao === "andando") {
+        barra.removeAttribute("value");
+        linhas[i].append(barra);
+        relogio = acompanhar(detalhe, barra);
+      }
+    });
+    $("tudo-estado").textContent = falhas
+      ? "Terminado com falhas. Veja cada etapa abaixo."
+      : "Terminado. Reinicie o computador e verifique novamente.";
+    // O que foi instalado já não está pendente: só vale repetir depois de verificar.
+    estado.verificado = false;
+  } catch (e) {
+    avisar(e.message);
+  } finally {
+    ocupar(false);
+  }
+}
+
 async function instalarDoFabricante(f, cartao) {
   const palavra = await pedirConfirmacao(resumoDaOferta(f), f.tipo === "BIOS");
   if (palavra === null) return;
@@ -283,17 +362,7 @@ async function instalarDoFabricante(f, cartao) {
   const andamento = criar("p", "Preparando…", "andamento");
   andamento.setAttribute("aria-live", "polite");
   cartao.append(andamento, barra);
-  const relogio = setInterval(async () => {
-    const p = await api("progresso").catch(() => null);
-    if (!p || !p.fase) return;
-    andamento.textContent = textoDoProgresso(p);
-    if (p.total) {
-      barra.max = p.total;
-      barra.value = p.baixado;
-    } else {
-      barra.removeAttribute("value");
-    }
-  }, 1000);
+  const relogio = acompanhar(andamento, barra);
   try {
     const r = await api("fabricante", `id=${f.id}&confirmacao=${palavra}`);
     andamento.textContent = r.mensagem;
@@ -342,6 +411,7 @@ async function instalarSelecionadas(palavra) {
   }
 }
 
+$("atualizar-tudo").onclick = atualizarTudo;
 $("busca").oninput = desenharDispositivos;
 $("verificar").onclick = verificar;
 $("sair").onclick = async () => {

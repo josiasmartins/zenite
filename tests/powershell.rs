@@ -4,7 +4,9 @@
 #![cfg(windows)]
 
 use zenite::nucleo::atualizacoes::{script_buscar, script_instalar};
-use zenite::nucleo::download::{script_baixar, script_executar, Fabricante};
+use zenite::nucleo::download::{
+    script_baixar, script_executar, Fabricante, SCRIPT_ASSISTENTE_INTEL,
+};
 use zenite::nucleo::fabricantes::{script_bios_asus, script_nvidia};
 use zenite::nucleo::hardware;
 use zenite::sistema::shell::{rodar, tabela};
@@ -217,4 +219,17 @@ fn script_de_download_avisa_quando_falha() {
     assert!(rodar(&format!("{}\n{script}", curl(0))).is_ok());
     let erro = rodar(&format!("{}\n{script}", curl(22))).unwrap_err();
     assert!(erro.to_string().contains("download falhou"), "{erro}");
+}
+
+#[test]
+fn assistente_da_intel_so_instala_se_faltar() {
+    let winget = |instalado: u8, instalar: u8| {
+        format!(
+            "function winget.exe {{ if ($args[0] -eq 'list') {{ $global:LASTEXITCODE = {instalado} }} else {{ Write-Output 'INSTALOU'; $global:LASTEXITCODE = {instalar} }} }}"
+        )
+    };
+    let tentar = |a, b| rodar(&format!("{}\n{SCRIPT_ASSISTENTE_INTEL}", winget(a, b)));
+    assert!(!tentar(0, 1).unwrap().contains("INSTALOU"));
+    assert!(tentar(1, 0).is_ok());
+    assert!(tentar(1, 1).is_err());
 }

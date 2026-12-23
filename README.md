@@ -24,6 +24,15 @@ e abra. O executável não é assinado, então o Windows SmartScreen pode avisar
 Para compilar a partir do código, abra `Abrir Zenite.cmd` (precisa do Rust).
 
 Para instalar atualizações, execute como administrador.
+
+O botão **Atualizar tudo** instala, nesta ordem: drivers do Windows Update, drivers dos
+fabricantes e, por último, uma etapa de BIOS/firmware com confirmação separada.
+
+O mesmo plano roda sem a tela, em um terminal aberto como administrador:
+
+```powershell
+.\zenite.exe --atualizar-tudo
+```
 A opção `--demo` usa um computador fictício e não altera nada.
 
 Para publicar uma nova versão, atualize `version` no `Cargo.toml` e envie uma tag `vX.Y.Z`.
@@ -76,6 +85,7 @@ src/
   nucleo/        regras: hardware, atualizações e instalação segura
   sistema/       PowerShell e modo demonstração
   web/           servidor local, JSON e assets/ (interface e logo)
+  terminal.rs    atualização direta (--atualizar-tudo)
 tests/           instalação, servidor, scripts do Windows e interface
 ```
 
@@ -86,7 +96,7 @@ $env:CARGO_TARGET_DIR = "$env:LOCALAPPDATA\zenite-build"
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-node --test tests/interface.test.js
+node --test tests/interface.test.js tests/tela.test.js
 ```
 
 ## Limites

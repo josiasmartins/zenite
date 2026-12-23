@@ -1,10 +1,11 @@
 //! Regras do programa: o que mostrar e quando é seguro instalar.
 
 use crate::erro::Erro;
-use crate::nucleo::atualizacoes::{self, Atualizacao};
+use crate::nucleo::atualizacoes::{self, Atualizacao, Resultado};
 use crate::nucleo::download::{self, Pacote};
 use crate::nucleo::fabricantes::{self, Verificacao};
 use crate::nucleo::hardware::{self, Computador};
+use crate::nucleo::plano::{self, Alvo, Plano};
 use crate::sistema::shell::{Acao, Shell};
 use crate::web::json::{lista, objeto, texto};
 use std::path::PathBuf;
@@ -55,7 +56,7 @@ impl Servico {
         self.instalando.try_lock().is_err()
     }
 
-    fn eh_administrador(&self) -> Result<bool, Erro> {
+    pub fn eh_administrador(&self) -> Result<bool, Erro> {
         let saida = self
             .shell
             .executar(Acao::Administrador, SCRIPT_ADMINISTRADOR)?;
@@ -78,15 +79,22 @@ impl Servico {
         Ok(json)
     }
 
-    /// Versões mais novas de vídeo e BIOS informadas pelos fabricantes.
-    pub fn fabricantes(&self) -> Result<String, Erro> {
+    /// Consulta os fabricantes e guarda o resultado para instalar depois.
+    pub fn consultar_fabricantes(&self) -> Result<Vec<Verificacao>, Erro> {
         let conhecido = self.computador.lock().map_err(trava_quebrada)?.clone();
         let pc = match conhecido {
             Some(pc) => pc,
             None => hardware::detectar(self.shell.as_ref())?,
         };
         let achados = fabricantes::verificar(self.shell.as_ref(), &pc);
-        let json = lista(achados.iter().enumerate().map(|(i, v)| {
+        *self.ofertas.lock().map_err(trava_quebrada)? = achados.clone();
+        Ok(achados)
+    }
+
+    /// Versões mais novas de vídeo e BIOS informadas pelos fabricantes.
+    pub fn fabricantes(&self) -> Result<String, Erro> {
+        let achados = self.consultar_fabricantes()?;
+        Ok(lista(achados.iter().enumerate().map(|(i, v)| {
             let acao = match v.pacote {
                 Some(Pacote::Arquivo { .. }) => "instalar",
                 Some(Pacote::AssistenteIntel) => "assistente",
@@ -104,9 +112,36 @@ impl Servico {
                 ("url", link(v.url.as_deref())),
                 ("explicacao", texto(&v.explicacao)),
             ])
+        })))
+    }
+
+    /// O que o "Atualizar tudo" faria com o resultado das últimas consultas.
+    pub fn plano(&self) -> Result<Plano, Erro> {
+        let atualizacoes = self.encontradas.lock().map_err(trava_quebrada)?;
+        let ofertas = self.ofertas.lock().map_err(trava_quebrada)?;
+        Ok(plano::montar(&atualizacoes, &ofertas))
+    }
+
+    pub fn plano_json(&self) -> Result<String, Erro> {
+        let p = self.plano()?;
+        let etapas = lista(p.etapas.iter().map(|e| {
+            let (alvo, ids, id) = match &e.alvo {
+                Alvo::Windows(ids) => ("windows", ids.clone(), 0),
+                Alvo::Fabricante(i) => ("fabricante", Vec::new(), *i),
+            };
+            objeto(&[
+                ("alvo", texto(alvo)),
+                ("ids", lista(ids.iter().map(|i| texto(i)))),
+                ("id", id.to_string()),
+                ("nome", texto(&e.nome)),
+                ("itens", lista(e.itens.iter().map(|i| texto(i)))),
+                ("firmware", e.firmware.to_string()),
+            ])
         }));
-        *self.ofertas.lock().map_err(trava_quebrada)? = achados;
-        Ok(json)
+        Ok(objeto(&[
+            ("etapas", etapas),
+            ("pendentes", lista(p.pendentes.iter().map(|i| texto(i)))),
+        ]))
     }
 
     /// Quanto do download já chegou, para a barra de progresso.
@@ -130,8 +165,21 @@ impl Servico {
         }
     }
 
-    /// Baixa e instala a oferta `id` da última consulta aos fabricantes.
     pub fn instalar_do_fabricante(&self, id: &str, confirmacao: &str) -> Result<String, Erro> {
+        let id = id.parse().unwrap_or(usize::MAX);
+        let (mensagem, reiniciar) = self.instalar_oferta(id, confirmacao)?;
+        Ok(objeto(&[
+            ("mensagem", texto(mensagem)),
+            ("reiniciar", reiniciar.to_string()),
+        ]))
+    }
+
+    /// Baixa e instala a oferta `id` da última consulta aos fabricantes.
+    pub fn instalar_oferta(
+        &self,
+        id: usize,
+        confirmacao: &str,
+    ) -> Result<(&'static str, bool), Erro> {
         let _trava = self
             .instalando
             .try_lock()
@@ -140,7 +188,7 @@ impl Servico {
             .ofertas
             .lock()
             .map_err(trava_quebrada)?
-            .get(id.parse::<usize>().unwrap_or(usize::MAX))
+            .get(id)
             .cloned()
             .ok_or(Erro::AtualizacaoDesconhecida)?;
         let pacote = oferta.pacote.ok_or(Erro::AtualizacaoDesconhecida)?;
@@ -157,11 +205,7 @@ impl Servico {
         }
         let resultado = self.aplicar(&pacote, firmware);
         self.fase("", PathBuf::new(), 0);
-        let (mensagem, reiniciar) = resultado?;
-        Ok(objeto(&[
-            ("mensagem", texto(mensagem)),
-            ("reiniciar", reiniciar.to_string()),
-        ]))
+        resultado
     }
 
     fn aplicar(&self, pacote: &Pacote, firmware: bool) -> Result<(&'static str, bool), Erro> {
@@ -212,8 +256,17 @@ impl Servico {
         ))
     }
 
-    pub fn atualizacoes(&self) -> Result<String, Erro> {
+    /// Consulta o Windows Update e guarda o resultado para instalar depois.
+    pub fn buscar_atualizacoes(&self) -> Result<Vec<Atualizacao>, Erro> {
+        // Se a busca falhar, a lista anterior não vale mais.
+        self.encontradas.lock().map_err(trava_quebrada)?.clear();
         let achadas = atualizacoes::buscar(self.shell.as_ref())?;
+        *self.encontradas.lock().map_err(trava_quebrada)? = achadas.clone();
+        Ok(achadas)
+    }
+
+    pub fn atualizacoes(&self) -> Result<String, Erro> {
+        let achadas = self.buscar_atualizacoes()?;
         let json = lista(achadas.iter().map(|a| {
             objeto(&[
                 ("id", texto(&a.id)),
@@ -224,11 +277,26 @@ impl Servico {
                 ("firmware", a.eh_firmware().to_string()),
             ])
         }));
-        *self.encontradas.lock().map_err(trava_quebrada)? = achadas;
         Ok(json)
     }
 
     pub fn instalar(&self, ids: &[&str], confirmacao: &str) -> Result<String, Erro> {
+        let r = self.instalar_ids(ids, confirmacao)?;
+        Ok(objeto(&[
+            (
+                "itens",
+                lista(
+                    r.itens
+                        .iter()
+                        .map(|(t, ok)| objeto(&[("titulo", texto(t)), ("ok", ok.to_string())])),
+                ),
+            ),
+            ("reiniciar", r.reiniciar.to_string()),
+        ]))
+    }
+
+    /// Instala atualizações do Windows Update achadas na última busca.
+    pub fn instalar_ids(&self, ids: &[&str], confirmacao: &str) -> Result<Resultado, Erro> {
         let _trava = self
             .instalando
             .try_lock()
@@ -270,18 +338,7 @@ impl Servico {
         }
 
         let ids: Vec<&str> = escolhidas.iter().map(|a| a.id.as_str()).collect();
-        let r = atualizacoes::instalar(self.shell.as_ref(), &ids)?;
-        Ok(objeto(&[
-            (
-                "itens",
-                lista(
-                    r.itens
-                        .iter()
-                        .map(|(t, ok)| objeto(&[("titulo", texto(t)), ("ok", ok.to_string())])),
-                ),
-            ),
-            ("reiniciar", r.reiniciar.to_string()),
-        ]))
+        atualizacoes::instalar(self.shell.as_ref(), &ids)
     }
 }
 

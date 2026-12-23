@@ -4,6 +4,7 @@ use std::sync::Arc;
 use zenite::nucleo::servico::Servico;
 use zenite::sistema::demo::Demo;
 use zenite::sistema::shell::{rodar, PowerShell, Shell};
+use zenite::terminal;
 use zenite::web::servidor::Servidor;
 
 const SCRIPT_TOKEN: &str = "
@@ -24,8 +25,9 @@ fn main() -> ExitCode {
 
 fn iniciar() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(a) = args.iter().find(|a| *a != "--demo" && *a != "--sem-janela") {
-        return Err(format!("opção desconhecida: {a}. Use --demo ou --sem-janela.").into());
+    const OPCOES: [&str; 3] = ["--demo", "--sem-janela", "--atualizar-tudo"];
+    if let Some(a) = args.iter().find(|a| !OPCOES.contains(&a.as_str())) {
+        return Err(format!("opção desconhecida: {a}. Use: {}.", OPCOES.join(", ")).into());
     }
     let tem = |opcao: &str| args.iter().any(|a| a == opcao);
 
@@ -34,6 +36,18 @@ fn iniciar() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         Box::new(PowerShell)
     };
+    if tem("--atualizar-tudo") {
+        let tudo_certo = terminal::atualizar_tudo(
+            &Servico::new(shell),
+            &mut std::io::stdin().lock(),
+            &mut std::io::stdout(),
+        )?;
+        return if tudo_certo {
+            Ok(())
+        } else {
+            Err("uma ou mais atualizações falharam.".into())
+        };
+    }
     let token = rodar(SCRIPT_TOKEN)?.trim().to_string();
     if token.len() != 48 {
         return Err("não foi possível gerar o token de segurança.".into());

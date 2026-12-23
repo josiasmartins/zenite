@@ -116,6 +116,39 @@ function textoDoProgresso({ fase, baixado, total }) {
   return `${fase}: ${porcento}% (${mb(baixado)} de ${mb(total)} MB)`;
 }
 
+// Executa o plano na ordem recebida. Uma falha não impede os outros drivers,
+// mas cancela o firmware. `chamar` fala com o servidor e `avisar` atualiza a tela.
+async function executarPlano(etapas, palavras, chamar, avisar) {
+  let falhas = 0;
+  for (const [i, etapa] of etapas.entries()) {
+    const palavra = etapa.firmware ? palavras.firmware : palavras.drivers;
+    if (!palavra) {
+      avisar(i, "pulado", "Você não confirmou esta etapa.");
+      continue;
+    }
+    if (etapa.firmware && falhas) {
+      avisar(i, "pulado", "Pulado porque houve uma falha antes.");
+      continue;
+    }
+    avisar(i, "andando", "Instalando…");
+    try {
+      if (etapa.alvo === "windows") {
+        const r = await chamar("instalar", `ids=${etapa.ids.join(",")}&confirmacao=${palavra}`);
+        const ruins = r.itens.filter((item) => !item.ok).map((item) => item.titulo);
+        if (ruins.length) throw new Error(`Falhou: ${ruins.join(", ")}`);
+        avisar(i, "feito", "Instalado.");
+      } else {
+        const r = await chamar("fabricante", `id=${etapa.id}&confirmacao=${palavra}`);
+        avisar(i, "feito", r.mensagem);
+      }
+    } catch (e) {
+      falhas += 1;
+      avisar(i, "falhou", e.message);
+    }
+  }
+  return falhas;
+}
+
 const totais = (dispositivos, atualizacoes, fabricantes) => ({
   atualizacoes:
     atualizacoes.length + fabricantes.filter((f) => f.situacao === "desatualizado").length,
@@ -142,6 +175,7 @@ if (typeof module !== "undefined") {
     situacao,
     seloFabricante,
     porUrgencia,
+    executarPlano,
     textoDaAcao,
     resumoDaOferta,
     textoDoProgresso,

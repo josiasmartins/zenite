@@ -112,3 +112,13 @@ fn encerra_quando_a_interface_pede() {
     assert!(pedir(porta, "POST", "/api/sair", "segredo", "").starts_with("HTTP/1.1 200"));
     linha.join().unwrap();
 }
+
+#[test]
+fn entrega_o_plano() {
+    let (porta, _) = ligar();
+    pedir(porta, "GET", "/api/atualizacoes", "segredo", "");
+    pedir(porta, "GET", "/api/fabricantes", "segredo", "");
+    let r = pedir(porta, "GET", "/api/plano", "segredo", "");
+    assert!(r.contains(r#""alvo":"windows""#) && r.contains(r#""alvo":"fabricante""#));
+    assert!(pedir(porta, "GET", "/api/plano", "", "").starts_with("HTTP/1.1 403"));
+}

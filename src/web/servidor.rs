@@ -112,6 +112,7 @@ impl Servidor {
             ("GET", "/api/hardware") => self.servico.hardware(),
             ("GET", "/api/atualizacoes") => self.servico.atualizacoes(),
             ("GET", "/api/fabricantes") => self.servico.fabricantes(),
+            ("GET", "/api/plano") => self.servico.plano_json(),
             ("GET", "/api/progresso") => self.servico.progresso(),
             ("POST", "/api/fabricante") => self
                 .servico

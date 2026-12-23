@@ -117,8 +117,12 @@ try {{
 }
 
 pub const SCRIPT_ASSISTENTE_INTEL: &str = "
-& winget.exe install --id Intel.IntelDriverAndSupportAssistant --exact --silent --disable-interactivity --accept-source-agreements --accept-package-agreements
-if ($LASTEXITCODE -ne 0) { throw 'O winget nao conseguiu instalar o assistente da Intel.' }";
+$id = 'Intel.IntelDriverAndSupportAssistant'
+& winget.exe list --id $id --exact --disable-interactivity --accept-source-agreements | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    & winget.exe install --id $id --exact --silent --disable-interactivity --accept-source-agreements --accept-package-agreements
+    if ($LASTEXITCODE -ne 0) { throw 'O winget nao conseguiu instalar o assistente da Intel.' }
+}";
 
 #[cfg(test)]
 mod testes {
