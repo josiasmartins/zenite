@@ -9,6 +9,7 @@ use zenite::nucleo::download::{
 };
 use zenite::nucleo::fabricantes::{script_bios_asus, script_nvidia};
 use zenite::nucleo::hardware;
+use zenite::nucleo::servico::SCRIPT_RESTAURACAO;
 use zenite::sistema::shell::{rodar, tabela};
 
 const ID: &str = "11111111-1111-1111-1111-111111111111";
@@ -232,4 +233,29 @@ fn assistente_da_intel_so_instala_se_faltar() {
     assert!(!tentar(0, 1).unwrap().contains("INSTALOU"));
     assert!(tentar(1, 0).is_ok());
     assert!(tentar(1, 1).is_err());
+}
+
+/// Ponto de restauração falso: falha enquanto a proteção não for ligada.
+fn restauracao(ligada: bool, ligar_funciona: bool) -> Result<String, zenite::erro::Erro> {
+    rodar(&format!(
+        "$global:ligada = ${ligada}
+function Checkpoint-Computer {{ if (-not $global:ligada) {{ throw 'protecao desligada' }}; Write-Output 'PONTO' }}
+function Enable-ComputerRestore {{ param($Drive) Write-Output ('LIGOU ' + $Drive); $global:ligada = ${ligar_funciona} }}
+{SCRIPT_RESTAURACAO}"
+    ))
+}
+
+#[test]
+fn liga_a_protecao_do_sistema_so_quando_precisa() {
+    let ja_ligada = restauracao(true, true).unwrap();
+    assert!(ja_ligada.contains("PONTO") && !ja_ligada.contains("LIGOU"));
+
+    let desligada = restauracao(false, true).unwrap();
+    assert!(desligada.contains("PONTO") && desligada.contains("LIGOU"));
+}
+
+#[test]
+fn erro_do_windows_chega_sem_o_ruido_do_powershell() {
+    let erro = restauracao(false, false).unwrap_err().to_string();
+    assert_eq!(erro, "protecao desligada");
 }

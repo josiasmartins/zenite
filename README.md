@@ -106,3 +106,5 @@ node --test tests/interface.test.js tests/tela.test.js
 - Só funciona no Windows.
 - O Windows cria por padrão no máximo um ponto de restauração a cada 24 horas. Se já
   houver um recente, a instalação segue sem criar outro.
+- Se a Proteção do Sistema estiver desligada, o Zênite a liga no disco do Windows antes
+  de instalar. Ela passa a usar parte do espaço em disco.

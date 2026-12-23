@@ -16,8 +16,15 @@ pub const SCRIPT_ADMINISTRADOR: &str =
      .IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)";
 pub const SCRIPT_ENERGIA: &str = "Add-Type -AssemblyName System.Windows.Forms; \
      [System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus";
-pub const SCRIPT_RESTAURACAO: &str =
-    "Checkpoint-Computer -Description 'Zenite' -RestorePointType DEVICE_DRIVER_INSTALL";
+/// Com a Proteção do Sistema desligada (comum no Windows 11) o ponto não é criado,
+/// então ela é ligada no disco do Windows. A tela e o terminal avisam antes.
+pub const SCRIPT_RESTAURACAO: &str = "
+function Criar-Ponto { Checkpoint-Computer -Description 'Zenite' -RestorePointType DEVICE_DRIVER_INSTALL }
+try { Criar-Ponto }
+catch {
+    Enable-ComputerRestore -Drive ($env:SystemDrive + '\\')
+    Criar-Ponto
+}";
 
 pub struct Servico {
     shell: Box<dyn Shell>,

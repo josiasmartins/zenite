@@ -368,7 +368,7 @@ async function instalarDoFabricante(f, cartao) {
     andamento.textContent = r.mensagem;
     cartao.querySelector(".acao").remove();
   } catch (e) {
-    andamento.textContent = "Não foi possível concluir.";
+    andamento.textContent = `Não foi possível concluir. ${e.message}`;
     avisar(e.message);
   } finally {
     clearInterval(relogio);

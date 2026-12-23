@@ -30,7 +30,8 @@ pub struct PowerShell;
 pub fn rodar(script: &str) -> Result<String, Erro> {
     let completo = format!(
         "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; \
-         [Console]::OutputEncoding = [Text.Encoding]::UTF8; {script}"
+         [Console]::OutputEncoding = [Text.Encoding]::UTF8; \
+         trap {{ [Console]::Error.WriteLine($_.Exception.Message); exit 1 }}; {script}"
     );
     let saida = Command::new("powershell.exe")
         // Aberto pelo PowerShell 7, o programa herdaria módulos que o Windows

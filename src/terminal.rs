@@ -75,6 +75,9 @@ pub fn atualizar_tudo(
         return Ok(true);
     }
 
+    dizer!("\nAntes de instalar é criado um ponto de restauração. Se a Proteção do Sistema");
+    dizer!("estiver desligada, ela é ligada no disco do Windows e passa a usar espaço nele.");
+
     let mut aprovadas: Vec<&Etapa> = Vec::new();
     if !drivers.is_empty() {
         dizer!("\nSerá instalado (aceitando os termos de licença dos pacotes):");

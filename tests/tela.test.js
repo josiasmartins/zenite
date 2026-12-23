@@ -253,7 +253,7 @@ test("erro na instalação do fabricante aparece no aviso", async () => {
   const { $ } = await abrir({ respostas: { fabricante: new Error("Assinatura inválida") } });
   await clicar(botao($("fabricantes"), "Baixar e instalar"));
   assert.strictEqual($("aviso").textContent, "Assinatura inválida");
-  assert.match($("fabricantes").textContent, /Não foi possível concluir/);
+  assert.match($("fabricantes").textContent, /Não foi possível concluir\. Assinatura inválida/);
 });
 
 test("encerrar avisa o servidor e troca a tela", async () => {
