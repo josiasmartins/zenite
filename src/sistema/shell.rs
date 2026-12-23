@@ -33,6 +33,9 @@ pub fn rodar(script: &str) -> Result<String, Erro> {
          [Console]::OutputEncoding = [Text.Encoding]::UTF8; {script}"
     );
     let saida = Command::new("powershell.exe")
+        // Aberto pelo PowerShell 7, o programa herdaria módulos que o Windows
+        // PowerShell não consegue carregar. Sem a variável, ele usa os próprios.
+        .env_remove("PSModulePath")
         .args(["-NoProfile", "-NonInteractive", "-Command", &completo])
         .output()
         .map_err(|e| Erro::Sistema(format!("não foi possível abrir o PowerShell: {e}")))?;
