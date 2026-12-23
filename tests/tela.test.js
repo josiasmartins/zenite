@@ -99,6 +99,7 @@ async function abrir({ respostas = {}, digitar = (palavra) => palavra } = {}) {
   const pedidos = [];
   const confirmacoes = [];
   const body = new Elemento("body");
+  const relogios = [];
 
   $("confirmacao").showModal = () => {
     const palavra = $("palavra").textContent;
@@ -125,12 +126,12 @@ async function abrir({ respostas = {}, digitar = (palavra) => palavra } = {}) {
       querySelectorAll: (s) =>
         [...tela.values()].flatMap((e) => e.todos()).filter((e) => e.className.split(" ").includes(s.slice(1))),
     },
-    setInterval: () => 1,
+    setInterval: (tarefa) => relogios.push(tarefa),
     clearInterval() {},
     fetch: async (url, opcoes) => {
       const nome = url.replace("/api/", "");
       pedidos.push({ nome, corpo: opcoes.body, token: opcoes.headers["X-Token"] });
-      const r = nome in respostas ? respostas[nome] : RESPOSTAS[nome];
+      const r = await (nome in respostas ? respostas[nome] : RESPOSTAS[nome]);
       const falhou = r instanceof Error;
       return { ok: !falhou, json: async () => (falhou ? { erro: r.message } : structuredClone(r)) };
     },
@@ -139,7 +140,7 @@ async function abrir({ respostas = {}, digitar = (palavra) => palavra } = {}) {
   vm.runInContext(ler("logica.js"), contexto);
   vm.runInContext(ler("app.js"), contexto);
   await assentar();
-  return { $, pedidos, confirmacoes, body };
+  return { $, pedidos, confirmacoes, body, relogios };
 }
 
 async function assentar() {
@@ -310,4 +311,37 @@ test("se a atualização do Zênite falhar, a tela continua e mostra o motivo", 
   assert.strictEqual($("aviso").textContent, "hash diferente");
   assert.match($("novidade-texto").textContent, /continua igual/);
   assert.strictEqual(body.textContent, "");
+});
+
+test("durante o download a barra mostra o andamento", async () => {
+  let terminar;
+  const { $, relogios } = await abrir({
+    respostas: {
+      fabricante: new Promise((r) => (terminar = r)),
+      progresso: { fase: "Baixando", baixado: 524288000, total: 1048576000 },
+    },
+  });
+  await clicar(botao($("fabricantes"), "Baixar e instalar"));
+  await relogios.at(-1)();
+  const barra = $("fabricantes").todos().find((e) => e.tag === "progress");
+  assert.deepStrictEqual([barra.value, barra.max], [524288000, 1048576000]);
+  assert.match($("fabricantes").textContent, /Baixando: 50%/);
+  assert.strictEqual($("atualizar-tudo").disabled, true);
+  terminar(RESPOSTAS.fabricante);
+  await assentar();
+  assert.strictEqual($("atualizar-tudo").disabled, false);
+});
+
+test("Verificar novamente consulta tudo outra vez", async () => {
+  const { $, pedidos } = await abrir();
+  const antes = pedidos.length;
+  await clicar($("verificar"));
+  assert.deepStrictEqual(pedidos.slice(antes).map((p) => p.nome).sort(), ["atualizacoes", "fabricantes", "hardware"]);
+});
+
+test("sem instalação automática, o cartão leva ao site oficial", async () => {
+  const oferta = { ...RESPOSTAS.fabricantes[0], acao: "", situacao: "naoVerificado", url: "https://www.amd.com/en/support" };
+  const { $ } = await abrir({ respostas: { fabricantes: [oferta] } });
+  const link = $("fabricantes").todos().find((e) => e.tag === "a");
+  assert.strictEqual(link.href, "https://www.amd.com/en/support");
 });

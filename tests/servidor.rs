@@ -133,3 +133,31 @@ fn atualiza_o_zenite_e_encerra_para_reabrir() {
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
     servidor.join().unwrap();
 }
+
+#[test]
+fn instala_do_fabricante_e_informa_o_andamento() {
+    let (porta, _) = ligar();
+    pedir(porta, "GET", "/api/fabricantes", "segredo", "");
+    let r = pedir(
+        porta,
+        "POST",
+        "/api/fabricante",
+        "segredo",
+        "id=1&confirmacao=",
+    );
+    assert!(r.starts_with("HTTP/1.1 400"), "{r}");
+    let r = pedir(
+        porta,
+        "POST",
+        "/api/fabricante",
+        "segredo",
+        "id=1&confirmacao=SIM",
+    );
+    assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+    let r = pedir(porta, "GET", "/api/progresso", "segredo", "");
+    assert!(
+        r.contains(r#""fase":"""#) && r.contains(r#""total":0"#),
+        "{r}"
+    );
+    assert!(pedir(porta, "GET", "/api/nada", "segredo", "").starts_with("HTTP/1.1 404"));
+}
