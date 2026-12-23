@@ -4,6 +4,7 @@
 #![cfg(windows)]
 
 use zenite::nucleo::atualizacoes::{script_buscar, script_instalar};
+use zenite::nucleo::fabricantes::{script_bios_asus, script_nvidia};
 use zenite::nucleo::hardware;
 use zenite::sistema::shell::{rodar, tabela};
 
@@ -122,4 +123,38 @@ fn script_de_instalacao_falha_se_a_atualizacao_sumiu() {
         erro.to_string().contains("nao estao mais disponiveis"),
         "{erro}"
     );
+}
+
+const INTERNET_FALSA: &str = "
+function Invoke-WebRequest { [pscustomobject]@{ Content = '<LookupValueSearch><LookupValues><LookupValue ParentID=\"129\"><Name>GeForce RTX 4050 Laptop GPU</Name><Value>1008</Value></LookupValue></LookupValues></LookupValueSearch>' } }
+function Invoke-RestMethod {
+    param($TimeoutSec, $Uri)
+    if ($Uri -like '*psid=129&pfid=1008*') {
+        return [pscustomobject]@{ IDS = @([pscustomobject]@{ downloadInfo = [pscustomobject]@{ Version = '621.47'; ReleaseDateTime = 'hoje'; DetailsURL = 'https://www.nvidia.com/d' } }) }
+    }
+    [pscustomobject]@{ Status = 'SUCCESS'; Result = [pscustomobject]@{ Obj = @(
+        [pscustomobject]@{ Name = 'BIOS'; Files = @([pscustomobject]@{ Version = '332'; ReleaseDate = '2025/10/08'; IsRelease = '1' }, [pscustomobject]@{ Version = '400'; ReleaseDate = 'beta'; IsRelease = '0' }) },
+        [pscustomobject]@{ Name = 'Firmware'; Files = @([pscustomobject]@{ Version = '999'; ReleaseDate = 'x'; IsRelease = '1' }) }
+    ) } }
+}
+";
+
+#[test]
+fn script_da_nvidia() {
+    let script = script_nvidia("NVIDIA GeForce RTX 4050 Laptop GPU").unwrap();
+    // As aspas do XML falso viram apóstrofos para atravessar a linha de comando.
+    let falsa = INTERNET_FALSA.replace('"', "''");
+    let saida = rodar(&format!("{falsa}\n{script}")).unwrap();
+    assert_eq!(
+        tabela(&saida, 3),
+        vec![vec!["621.47", "hoje", "https://www.nvidia.com/d"]]
+    );
+}
+
+#[test]
+fn script_da_bios_ignora_beta_e_outros_grupos() {
+    let script = script_bios_asus("FX507VU").unwrap();
+    let falsa = INTERNET_FALSA.replace('"', "''");
+    let saida = rodar(&format!("{falsa}\n{script}")).unwrap();
+    assert_eq!(tabela(&saida, 2), vec![vec!["332", "2025/10/08"]]);
 }

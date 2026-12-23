@@ -50,7 +50,7 @@ fn entrega_a_interface() {
     let (porta, _) = ligar();
     for (caminho, trecho) in [
         ("/", "<title>Zênite</title>"),
-        ("/estilo.css", "--destaque"),
+        ("/estilo.css", "--laranja"),
         ("/logica.js", "contarCategorias"),
         ("/app.js", "verificar()"),
         ("/logo.svg", "<svg"),
@@ -69,7 +69,7 @@ fn entrega_a_interface() {
 #[test]
 fn api_exige_token_e_host_local() {
     let (porta, _) = ligar();
-    for caminho in ["/api/hardware", "/api/atualizacoes"] {
+    for caminho in ["/api/hardware", "/api/atualizacoes", "/api/fabricantes"] {
         assert!(pedir(porta, "GET", caminho, "errado", "").starts_with("HTTP/1.1 403"));
     }
     assert!(pedir(porta, "POST", "/api/sair", "", "").starts_with("HTTP/1.1 403"));
@@ -91,6 +91,8 @@ fn fluxo_completo_verificar_e_instalar() {
     assert!(hw.contains("Webcam HD") && hw.contains("Adaptador Bluetooth"));
     let lista = pedir(porta, "GET", "/api/atualizacoes", "segredo", "");
     assert!(lista.contains(ID_SOM) && lista.contains(r#""firmware":true"#));
+    let fab = pedir(porta, "GET", "/api/fabricantes", "segredo", "");
+    assert!(fab.contains(r#""disponivel":"621.47""#) && fab.contains("BIOS"));
     let corpo = format!("ids={ID_SOM}&confirmacao=SIM");
     let r = pedir(porta, "POST", "/api/instalar", "segredo", &corpo);
     assert!(r.starts_with("HTTP/1.1 200") && r.contains(r#""ok":true"#));

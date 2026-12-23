@@ -8,6 +8,8 @@ use std::process::Command;
 pub enum Acao {
     Detectar,
     Buscar,
+    Nvidia,
+    BiosAsus,
     Instalar,
     Administrador,
     Energia,

@@ -11,10 +11,11 @@ pub struct Demo;
 
 fn detectar() -> String {
     let mut s = String::from(
-        "pc\tASUSTeK\tNotebook de demonstração\nmb\tASUSTeK\tDEMO1\nbios\t100\t2025-03-10\n",
+        "pc\tASUSTeK\tNotebook de demonstração\nmb\tASUSTeK COMPUTER INC.\tDEMO1\nbios\t100\t2025-03-10\n",
     );
     for (classe, nome, problema, hw) in [
         ("Display", "NVIDIA GeForce (demo)", 0, "PCI\\GPU"),
+        ("Display", "Intel UHD (demo)", 0, "PCI\\IGPU"),
         ("MEDIA", "Áudio Realtek (demo)", 0, "HDAUDIO\\SOM"),
         ("Camera", "Webcam HD (demo)", 0, "USB\\CAM"),
         ("Bluetooth", "Adaptador Bluetooth (demo)", 0, "USB\\BT"),
@@ -24,7 +25,7 @@ fn detectar() -> String {
         ("", "Dispositivo sem driver (demo)", 28, "PCI\\NOVO"),
     ] {
         s += &format!(
-            "dev\t{classe}\t{nome}\tFabricante\t1.0.0\t2024-08-01\t{problema}\t{hw}\\1\t{hw}\n"
+            "dev\t{classe}\t{nome}\tFabricante\t32.0.15.6607\t2024-08-01\t{problema}\t{hw}\\1\t{hw}\n"
         );
     }
     s
@@ -39,6 +40,10 @@ impl Shell for Demo {
                  {ID_BLUETOOTH}\tBluetooth\tBluetooth - 3.1.0\tUSB\\BT\t2026-02-20\n\
                  {ID_FIRMWARE}\tFirmware\tASUS - BIOS 101\tUEFI\\RES\t2026-03-05\n"
             ),
+            Acao::Nvidia => {
+                "621.47\t1 de dezembro de 2026\thttps://www.nvidia.com/pt-br/drivers/\n".into()
+            }
+            Acao::BiosAsus => "100\t2025/03/10\n99\t2025/01/05\n".into(),
             Acao::Instalar => {
                 let titulos = [
                     (ID_SOM, "Realtek - Áudio - 2.0.0"),

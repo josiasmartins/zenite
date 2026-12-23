@@ -2,6 +2,7 @@
 
 use crate::erro::Erro;
 use crate::nucleo::atualizacoes::{self, Atualizacao};
+use crate::nucleo::fabricantes;
 use crate::nucleo::hardware::{self, Computador};
 use crate::sistema::shell::{Acao, Shell};
 use crate::web::json::{lista, objeto, texto};
@@ -20,6 +21,8 @@ pub struct Servico {
     /// Última busca. Só o que está aqui pode ser instalado.
     encontradas: Mutex<Vec<Atualizacao>>,
     instalando: Mutex<()>,
+    /// Último inventário, para não ler o hardware duas vezes.
+    computador: Mutex<Option<Computador>>,
 }
 
 impl Servico {
@@ -28,6 +31,7 @@ impl Servico {
             shell,
             encontradas: Mutex::default(),
             instalando: Mutex::default(),
+            computador: Mutex::default(),
         }
     }
 
@@ -53,7 +57,34 @@ impl Servico {
 
     pub fn hardware(&self) -> Result<String, Erro> {
         let pc = hardware::detectar(self.shell.as_ref())?;
-        Ok(computador_json(&pc, self.eh_administrador()?))
+        let json = computador_json(&pc, self.eh_administrador()?);
+        *self.computador.lock().map_err(trava_quebrada)? = Some(pc);
+        Ok(json)
+    }
+
+    /// Versões mais novas de vídeo e BIOS informadas pelos fabricantes.
+    pub fn fabricantes(&self) -> Result<String, Erro> {
+        let conhecido = self.computador.lock().map_err(trava_quebrada)?.clone();
+        let pc = match conhecido {
+            Some(pc) => pc,
+            None => hardware::detectar(self.shell.as_ref())?,
+        };
+        Ok(lista(
+            fabricantes::verificar(self.shell.as_ref(), &pc)
+                .iter()
+                .map(|v| {
+                    objeto(&[
+                        ("componente", texto(&v.componente)),
+                        ("tipo", texto(v.tipo)),
+                        ("instalado", texto(&v.instalado)),
+                        ("disponivel", texto(&v.disponivel)),
+                        ("data", texto(&v.data)),
+                        ("situacao", texto(v.situacao.codigo())),
+                        ("url", link(v.url.as_deref())),
+                        ("explicacao", texto(&v.explicacao)),
+                    ])
+                }),
+        ))
     }
 
     pub fn atualizacoes(&self) -> Result<String, Erro> {

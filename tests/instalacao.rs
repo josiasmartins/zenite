@@ -163,3 +163,35 @@ fn hardware_traz_todas_as_categorias() {
         assert!(json.contains(categoria), "faltou {categoria}");
     }
 }
+
+fn fabricantes(falso: Falso) -> String {
+    Servico::new(Box::new(falso)).fabricantes().unwrap()
+}
+
+#[test]
+fn avisa_video_desatualizado_e_bios_em_dia() {
+    let json = fabricantes(Falso::default());
+    assert!(json.contains(r#""instalado":"566.07","disponivel":"621.47""#));
+    assert!(json.contains(r#""instalado":"100","disponivel":"100""#));
+    assert!(json.contains("desatualizado") && json.contains("emDia"));
+    // A Intel não tem consulta automática.
+    assert!(json.contains("naoVerificado"));
+}
+
+#[test]
+fn falha_de_internet_nao_derruba_a_verificacao() {
+    let json = fabricantes(
+        Falso::default()
+            .com("Nvidia", Err("sem rede"))
+            .com("BiosAsus", Err("sem rede")),
+    );
+    assert!(json.contains("Não consegui falar com a NVIDIA"));
+    assert!(json.contains("Não consegui falar com a ASUS"));
+}
+
+#[test]
+fn ignora_link_que_nao_e_da_nvidia() {
+    let json =
+        fabricantes(Falso::default().com("Nvidia", Ok("621.47\thoje\thttps://golpe.test/x\n")));
+    assert!(!json.contains("golpe.test"));
+}

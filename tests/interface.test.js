@@ -30,7 +30,7 @@ test("mostra a situação de cada peça", () => {
   assert.strictEqual(l.situacao(peca(), atualizacao).texto, "Atualização disponível");
   assert.strictEqual(l.situacao(peca({ problema: 28 }), []).texto, "Sem driver");
   assert.strictEqual(l.situacao(peca({ problema: 22 }), []).texto, "Desativado");
-  assert.match(l.situacao(peca({ problema: 10 }), []).texto, /código 10/);
+  assert.strictEqual(l.situacao(peca({ problema: 10 }), []).texto, "Com problema");
 });
 
 test("firmware pede uma confirmação mais forte", () => {
@@ -42,4 +42,37 @@ test("só o que falhou continua pendente", () => {
   const atualizacoes = [{ titulo: "Som" }, { titulo: "Rede" }];
   const itens = [{ titulo: "Som", ok: true }, { titulo: "Rede", ok: false }];
   assert.deepStrictEqual(l.pendentes(atualizacoes, itens), [{ titulo: "Rede" }]);
+});
+
+test("explica categorias e problemas em linguagem simples", () => {
+  assert.match(l.descricaoCategoria("Som"), /microfone/);
+  assert.match(l.descricaoCategoria(""), /Todas as peças/);
+  assert.match(l.explicacaoProblema(28), /driver/);
+  assert.match(l.explicacaoProblema(99), /código 99/);
+});
+
+test("mostra um nome de computador legível", () => {
+  assert.strictEqual(l.nomeDoComputador("ASUSTeK COMPUTER INC.", "ASUS TUF F15 FX507VU_FX507VU"), "ASUS TUF F15 FX507VU");
+  assert.strictEqual(l.nomeDoComputador("Dell Inc.", "XPS 15"), "Dell XPS 15");
+  assert.strictEqual(l.nomeDoComputador("Gigabyte", "System Product Name"), "Seu computador");
+});
+
+test("soma atualizações das duas fontes e problemas", () => {
+  const t = l.totais(
+    [peca(), peca({ problema: 28 })],
+    [{ hardwareId: "x" }],
+    [{ situacao: "desatualizado" }, { situacao: "emDia" }],
+  );
+  assert.deepStrictEqual(t, { atualizacoes: 2, problemas: 1, pecas: 2 });
+});
+
+test("liga a atualização às peças e escolhe o selo do fabricante", () => {
+  assert.strictEqual(l.pecasDaAtualizacao({ hardwareId: "usb\\cam" }, lista).length, 2);
+  assert.strictEqual(l.seloFabricante("emDia").texto, "Em dia");
+  assert.strictEqual(l.seloFabricante("outro").texto, "Confira no site");
+});
+
+test("o que precisa de ação vem primeiro", () => {
+  const ordem = l.porUrgencia(["emDia", "naoVerificado", "desatualizado"].map((situacao) => ({ situacao })));
+  assert.deepStrictEqual(ordem.map((f) => f.situacao), ["desatualizado", "naoVerificado", "emDia"]);
 });

@@ -111,6 +111,7 @@ impl Servidor {
         let resultado = match (p.metodo.as_str(), p.caminho.as_str()) {
             ("GET", "/api/hardware") => self.servico.hardware(),
             ("GET", "/api/atualizacoes") => self.servico.atualizacoes(),
+            ("GET", "/api/fabricantes") => self.servico.fabricantes(),
             ("POST", "/api/instalar") => {
                 let ids: Vec<&str> = campo(&p.corpo, "ids")
                     .split(',')

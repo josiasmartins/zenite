@@ -10,39 +10,66 @@
 <body>
   <aside>
     <div class="marca"><img class="logo" src="/logo.svg" alt="" width="44" height="44"><div><strong>Zênite</strong><small>Seu PC no ponto mais alto</small></div></div>
-    <nav id="categorias" aria-label="Categorias"></nav>
-    <button id="sair" class="discreto">Encerrar o Zênite</button>
+    <p class="rotulo">Suas peças</p>
+    <nav id="categorias" aria-label="Categorias de peças"></nav>
+    <button id="sair" class="secundario">Encerrar o Zênite</button>
   </aside>
   <main>
     <header>
       <div>
         <h1 id="modelo">Analisando seu computador…</h1>
-        <p id="resumo"></p>
+        <p id="resumo" class="suave"></p>
       </div>
       <button id="verificar" class="secundario">Verificar novamente</button>
     </header>
 
     <p id="aviso" class="aviso" role="alert" hidden></p>
 
+    <ol class="passos" aria-label="Andamento da verificação">
+      <li id="passo-hardware">Lendo as peças</li>
+      <li id="passo-windows">Consultando o Windows Update</li>
+      <li id="passo-fabricantes">Consultando os fabricantes</li>
+    </ol>
+
+    <div class="numeros">
+      <div class="numero destaque"><strong id="total-atualizacoes">–</strong><span>atualizações encontradas</span></div>
+      <div class="numero"><strong id="total-problemas">–</strong><span>peças com problema</span></div>
+      <div class="numero"><strong id="total-pecas">–</strong><span>peças analisadas</span></div>
+    </div>
+
+    <section aria-labelledby="titulo-fabricantes">
+      <h2 id="titulo-fabricantes">Placa de vídeo e BIOS</h2>
+      <p class="suave">Comparação direta com o fabricante. O download é feito no site oficial. Para consultar, o Zênite envia o modelo da placa de vídeo à NVIDIA e o da placa-mãe à ASUS.</p>
+      <div id="fabricantes" class="grade larga"></div>
+    </section>
+
     <section class="painel" aria-labelledby="titulo-atualizacoes">
       <div class="painel-topo">
-        <h2 id="titulo-atualizacoes">Atualizações</h2>
+        <div>
+          <h2 id="titulo-atualizacoes">Instalar pelo Windows Update</h2>
+          <p id="estado" class="suave" aria-live="polite">Aguarde…</p>
+        </div>
         <button id="instalar" disabled>Instalar selecionadas</button>
       </div>
-      <p id="estado" class="suave" aria-live="polite">Aguarde…</p>
       <ul id="atualizacoes"></ul>
     </section>
 
-    <div class="filtro">
-      <h2 id="titulo-lista">Todo o hardware</h2>
-      <input id="busca" type="search" placeholder="Buscar peça…" aria-label="Buscar peça">
-    </div>
-    <div id="dispositivos" class="grade"></div>
+    <section aria-labelledby="titulo-lista">
+      <div class="filtro">
+        <div>
+          <h2 id="titulo-lista">Todo o hardware</h2>
+          <p id="descricao-lista" class="suave"></p>
+        </div>
+        <input id="busca" type="search" placeholder="Buscar peça…" aria-label="Buscar peça">
+      </div>
+      <div id="dispositivos" class="grade"></div>
+    </section>
   </main>
 
   <dialog id="confirmacao">
     <form method="dialog">
       <h2>Confirmar instalação</h2>
+      <p class="suave">Antes de instalar, o Zênite cria um ponto de restauração do Windows.</p>
       <ul id="resumo-instalacao"></ul>
       <p id="risco" class="aviso" hidden>Atualizar BIOS/firmware pode inutilizar o computador se for interrompido. Deixe o carregador conectado, não desligue e tenha a chave do BitLocker em mãos.</p>
       <p class="suave">Ao continuar, você aceita os termos de licença desses pacotes.</p>
