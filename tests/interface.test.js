@@ -76,3 +76,13 @@ test("o que precisa de ação vem primeiro", () => {
   const ordem = l.porUrgencia(["emDia", "naoVerificado", "desatualizado"].map((situacao) => ({ situacao })));
   assert.deepStrictEqual(ordem.map((f) => f.situacao), ["desatualizado", "naoVerificado", "emDia"]);
 });
+
+test("descreve a ação e o andamento do download", () => {
+  assert.strictEqual(l.textoDaAcao("instalar"), "Baixar e instalar");
+  assert.match(l.textoDaAcao("assistente"), /Intel/);
+  const f = { acao: "instalar", componente: "GPU", instalado: "1", disponivel: "2", tipo: "BIOS" };
+  assert.match(l.resumoDaOferta(f)[0], /1 → 2/);
+  assert.match(l.resumoDaOferta({ acao: "assistente" })[1], /termos/);
+  assert.strictEqual(l.textoDoProgresso({ fase: "Baixando", baixado: 524288000, total: 1048576000 }), "Baixando: 50% (500 de 1000 MB)");
+  assert.strictEqual(l.textoDoProgresso({ fase: "Instalando", baixado: 0, total: 0 }), "Instalando…");
+});

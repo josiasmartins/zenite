@@ -1,6 +1,6 @@
 "use strict";
 /* global descricaoCategoria, explicacaoProblema, nomeDoComputador, contarCategorias, filtrar,
-   pecasDaAtualizacao, situacao, seloFabricante, totais, porUrgencia, pendentes, palavraDeConfirmacao */
+   pecasDaAtualizacao, situacao, seloFabricante, totais, porUrgencia, textoDaAcao, resumoDaOferta, textoDoProgresso, pendentes, palavraDeConfirmacao */
 
 const token = location.hash.slice(1);
 const $ = (id) => document.getElementById(id);
@@ -63,6 +63,7 @@ async function passo(nome, tarefa) {
 function ocupar(valor) {
   estado.ocupado = valor;
   $("verificar").disabled = valor;
+  document.querySelectorAll(".acao").forEach((b) => (b.disabled = valor));
   atualizarBotao();
 }
 
@@ -142,9 +143,13 @@ function desenharFabricantes() {
         versoes,
         criar("p", f.data ? `${f.explicacao} Publicada em ${f.data}.` : f.explicacao),
       );
-      if (f.url && f.situacao !== "emDia") {
-        const texto = f.situacao === "desatualizado" ? "Baixar no site oficial" : "Abrir o site oficial";
-        cartao.append(link(f.url, texto, "botao"));
+      if (f.acao) {
+        const b = criar("button", textoDaAcao(f.acao), "acao");
+        b.disabled = estado.ocupado;
+        b.onclick = () => instalarDoFabricante(f, cartao);
+        cartao.append(b);
+      } else if (f.url && f.situacao !== "emDia") {
+        cartao.append(link(f.url, "Abrir o site oficial", "botao"));
       }
       return cartao;
     }),
@@ -254,29 +259,72 @@ async function verificar() {
   }
 }
 
-$("instalar").onclick = () => {
-  const lista = escolhidas();
-  $("resumo-instalacao").replaceChildren(...lista.map((a) => criar("li", a.titulo)));
-  $("palavra").textContent = palavraDeConfirmacao(lista);
-  $("risco").hidden = !lista.some((a) => a.firmware);
+// Mostra o que será feito e devolve a palavra digitada, ou null se cancelar.
+function pedirConfirmacao(linhas, firmware) {
+  $("resumo-instalacao").replaceChildren(...linhas.map((l) => criar("li", l)));
+  $("palavra").textContent = palavraDeConfirmacao([{ firmware }]);
+  $("risco").hidden = !firmware;
   $("resposta").value = "";
   $("confirmar").disabled = true;
   $("confirmacao").returnValue = "";
   $("confirmacao").showModal();
+  return new Promise((resolver) => {
+    $("confirmacao").onclose = () =>
+      resolver($("confirmacao").returnValue === "confirmar" ? $("resposta").value : null);
+  });
+}
+
+async function instalarDoFabricante(f, cartao) {
+  const palavra = await pedirConfirmacao(resumoDaOferta(f), f.tipo === "BIOS");
+  if (palavra === null) return;
+  ocupar(true);
+  avisar("");
+  const barra = criar("progress");
+  const andamento = criar("p", "Preparando…", "andamento");
+  andamento.setAttribute("aria-live", "polite");
+  cartao.append(andamento, barra);
+  const relogio = setInterval(async () => {
+    const p = await api("progresso").catch(() => null);
+    if (!p || !p.fase) return;
+    andamento.textContent = textoDoProgresso(p);
+    if (p.total) {
+      barra.max = p.total;
+      barra.value = p.baixado;
+    } else {
+      barra.removeAttribute("value");
+    }
+  }, 1000);
+  try {
+    const r = await api("fabricante", `id=${f.id}&confirmacao=${palavra}`);
+    andamento.textContent = r.mensagem;
+    cartao.querySelector(".acao").remove();
+  } catch (e) {
+    andamento.textContent = "Não foi possível concluir.";
+    avisar(e.message);
+  } finally {
+    clearInterval(relogio);
+    barra.remove();
+    ocupar(false);
+  }
+}
+
+$("instalar").onclick = async () => {
+  const lista = escolhidas();
+  const palavra = await pedirConfirmacao(lista.map((a) => a.titulo), lista.some((a) => a.firmware));
+  if (palavra !== null) instalarSelecionadas(palavra);
 };
 
 $("resposta").oninput = () => {
   $("confirmar").disabled = $("resposta").value !== $("palavra").textContent;
 };
 
-$("confirmacao").onclose = async () => {
-  if ($("confirmacao").returnValue !== "confirmar") return;
+async function instalarSelecionadas(palavra) {
   const ids = escolhidas().map((a) => a.id).join(",");
   ocupar(true);
   avisar("");
   $("estado").textContent = "Criando ponto de restauração e instalando. Não desligue o computador…";
   try {
-    const r = await api("instalar", `ids=${ids}&confirmacao=${$("resposta").value}`);
+    const r = await api("instalar", `ids=${ids}&confirmacao=${palavra}`);
     const linhas = r.itens.map((i) => criar("li", `${i.ok ? "✔ Instalado" : "✖ Falhou"}: ${i.titulo}`));
     $("atualizacoes").replaceChildren(...linhas);
     $("estado").textContent = r.reiniciar
@@ -292,7 +340,7 @@ $("confirmacao").onclose = async () => {
   } finally {
     ocupar(false);
   }
-};
+}
 
 $("busca").oninput = desenharDispositivos;
 $("verificar").onclick = verificar;

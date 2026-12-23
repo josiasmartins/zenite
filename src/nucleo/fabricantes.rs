@@ -5,6 +5,7 @@
 //! Os serviços da NVIDIA e da ASUS são os que os próprios sites usam, mas não são
 //! APIs documentadas. Se mudarem, a peça aparece como "não verificada".
 
+use crate::nucleo::download::{Fabricante, Pacote};
 use crate::nucleo::hardware::{self, Computador, Dispositivo};
 use crate::sistema::shell::{tabela, Acao, Shell};
 
@@ -35,6 +36,8 @@ pub struct Verificacao {
     pub situacao: Situacao,
     pub url: Option<String>,
     pub explicacao: String,
+    /// Preenchido quando o próprio Zênite pode baixar e instalar.
+    pub pacote: Option<Pacote>,
 }
 
 pub fn verificar(shell: &dyn Shell, pc: &Computador) -> Vec<Verificacao> {
@@ -99,7 +102,7 @@ if ($p.Count -eq 1) {{
     $r = Invoke-RestMethod -TimeoutSec 20 -Uri $url
     if ($r.IDS) {{
         $d = $r.IDS[0].downloadInfo
-        @($d.Version, $d.ReleaseDateTime, $d.DetailsURL) -join [char]9
+        @($d.Version, $d.ReleaseDateTime, $d.DetailsURL, $d.DownloadURL) -join [char]9
     }}
 }}"
     ))
@@ -117,7 +120,9 @@ if ($a.Status -eq 'SUCCESS') {{
     foreach ($grupo in $a.Result.Obj) {{
         if ($grupo.Name -like 'BIOS*') {{
             foreach ($f in $grupo.Files) {{
-                if ($f.IsRelease -eq '1') {{ @($f.Version, $f.ReleaseDate) -join [char]9 }}
+                $url = ''
+                if ($grupo.Name -like 'BIOS Update*') {{ $url = $f.DownloadUrl.Global }}
+                if ($f.IsRelease -eq '1') {{ @($f.Version, $f.ReleaseDate, $url) -join [char]9 }}
             }}
         }}
     }}
@@ -137,7 +142,14 @@ fn video(shell: &dyn Shell, d: &Dispositivo) -> Verificacao {
         explicacao: "Este fabricante não oferece consulta automática. O Windows Update é \
                      verificado; para a versão mais nova, abra o site oficial."
             .into(),
+        pacote: None,
     };
+    if d.nome.to_lowercase().contains("intel") {
+        v.pacote = Some(Pacote::AssistenteIntel);
+        v.explicacao = "A Intel não informa a versão por consulta automática. O Zênite pode \
+                        instalar o assistente oficial dela, que encontra e instala o driver."
+            .into();
+    }
     if !d.nome.to_lowercase().contains("nvidia") {
         return v;
     }
@@ -151,7 +163,7 @@ fn video(shell: &dyn Shell, d: &Dispositivo) -> Verificacao {
             "Não consegui falar com a NVIDIA. Verifique a internet e tente de novo.".into();
         return v;
     };
-    let Some(linha) = tabela(&saida, 3).into_iter().next() else {
+    let Some(linha) = tabela(&saida, 4).into_iter().next() else {
         v.explicacao = "A NVIDIA não retornou um driver para este modelo.".into();
         return v;
     };
@@ -162,8 +174,11 @@ fn video(shell: &dyn Shell, d: &Dispositivo) -> Verificacao {
         v.url = Some(linha[2].clone());
     }
     v.situacao = comparar(&v.instalado, &v.disponivel);
+    if v.situacao == Situacao::Desatualizado {
+        v.pacote = Pacote::arquivo(Fabricante::Nvidia, &linha[3]);
+    }
     v.explicacao = match v.situacao {
-        Situacao::Desatualizado => "Há um driver mais novo. Baixe no site da NVIDIA e instale.",
+        Situacao::Desatualizado => "Há um driver mais novo na NVIDIA.",
         Situacao::EmDia => "Você já tem o driver mais recente.",
         Situacao::NaoVerificado => "Não foi possível comparar as versões.",
     }
@@ -185,6 +200,7 @@ fn bios(shell: &dyn Shell, pc: &Computador) -> Verificacao {
         explicacao: "A consulta automática de BIOS funciona só em placas ASUS. Confira no site \
                      do fabricante."
             .into(),
+        pacote: None,
     };
     if !pc.placa_mae.to_lowercase().starts_with("asus") {
         return v;
@@ -203,10 +219,11 @@ fn bios(shell: &dyn Shell, pc: &Computador) -> Verificacao {
             "Não consegui falar com a ASUS. Verifique a internet e tente de novo.".into();
         return v;
     };
-    let mais_nova = tabela(&saida, 2)
+    let mais_nova = tabela(&saida, 3)
         .into_iter()
         .filter_map(|l| Some((numeros(&l[0])?, l)))
-        .max_by(|a, b| a.0.cmp(&b.0));
+        // Entre arquivos da mesma versão, vence o que tem instalador para Windows.
+        .max_by(|a, b| (&a.0, !a.1[2].is_empty()).cmp(&(&b.0, !b.1[2].is_empty())));
     let Some((_, linha)) = mais_nova else {
         v.explicacao = "A ASUS não retornou a lista de BIOS deste modelo.".into();
         return v;
@@ -214,10 +231,11 @@ fn bios(shell: &dyn Shell, pc: &Computador) -> Verificacao {
     v.disponivel = linha[0].clone();
     v.data = linha[1].clone();
     v.situacao = comparar(&instalada, &v.disponivel);
+    if v.situacao == Situacao::Desatualizado {
+        v.pacote = Pacote::arquivo(Fabricante::Asus, &linha[2]);
+    }
     v.explicacao = match v.situacao {
-        Situacao::Desatualizado => {
-            "Há uma BIOS mais nova. Siga as instruções da ASUS, com o carregador conectado."
-        }
+        Situacao::Desatualizado => "Há uma BIOS mais nova na ASUS.",
         Situacao::EmDia => "Sua BIOS é a mais recente.",
         Situacao::NaoVerificado => "Não foi possível comparar as versões.",
     }

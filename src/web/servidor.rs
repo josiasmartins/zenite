@@ -112,6 +112,10 @@ impl Servidor {
             ("GET", "/api/hardware") => self.servico.hardware(),
             ("GET", "/api/atualizacoes") => self.servico.atualizacoes(),
             ("GET", "/api/fabricantes") => self.servico.fabricantes(),
+            ("GET", "/api/progresso") => self.servico.progresso(),
+            ("POST", "/api/fabricante") => self
+                .servico
+                .instalar_do_fabricante(campo(&p.corpo, "id"), campo(&p.corpo, "confirmacao")),
             ("POST", "/api/instalar") => {
                 let ids: Vec<&str> = campo(&p.corpo, "ids")
                     .split(',')

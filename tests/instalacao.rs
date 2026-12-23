@@ -191,7 +191,104 @@ fn falha_de_internet_nao_derruba_a_verificacao() {
 
 #[test]
 fn ignora_link_que_nao_e_da_nvidia() {
-    let json =
-        fabricantes(Falso::default().com("Nvidia", Ok("621.47\thoje\thttps://golpe.test/x\n")));
+    let json = fabricantes(Falso::default().com(
+        "Nvidia",
+        Ok("621.47\thoje\thttps://golpe.test/x\thttps://golpe.test/v.exe\n"),
+    ));
     assert!(!json.contains("golpe.test"));
+}
+
+const BIOS_NOVA: &str = "101\t2026/01/01\thttps://dlcdnets.asus.com/b.exe\n";
+
+/// No computador de demonstração: 0 é a Intel, 1 a NVIDIA e 2 a BIOS.
+fn com_ofertas(falso: Falso) -> (Servico, Arc<Mutex<Vec<Acao>>>) {
+    let chamadas = falso.chamadas.clone();
+    let app = Servico::new(Box::new(falso));
+    app.fabricantes().unwrap();
+    chamadas.lock().unwrap().clear();
+    (app, chamadas)
+}
+
+#[test]
+fn baixa_e_instala_o_driver_de_video() {
+    let (app, chamadas) = com_ofertas(Falso::default());
+    let json = app.instalar_do_fabricante("1", "SIM").unwrap();
+    assert!(json.contains(r#""reiniciar":true"#));
+    assert_eq!(
+        *chamadas.lock().unwrap(),
+        vec![
+            Acao::Administrador,
+            Acao::PontoDeRestauracao,
+            Acao::Tamanho,
+            Acao::Baixar,
+            Acao::Executar
+        ]
+    );
+    assert!(app.progresso().unwrap().contains(r#""fase":"""#));
+}
+
+#[test]
+fn bios_exige_carregador_antes_e_depois_do_download() {
+    let (app, chamadas) = com_ofertas(Falso::default().com("BiosAsus", Ok(BIOS_NOVA)));
+    app.instalar_do_fabricante("2", "FIRMWARE").unwrap();
+    assert_eq!(
+        *chamadas.lock().unwrap(),
+        vec![
+            Acao::Administrador,
+            Acao::Energia,
+            Acao::PontoDeRestauracao,
+            Acao::Tamanho,
+            Acao::Baixar,
+            Acao::Energia,
+            Acao::Executar
+        ]
+    );
+}
+
+#[test]
+fn intel_instala_o_assistente_oficial() {
+    let (app, chamadas) = com_ofertas(Falso::default());
+    assert!(app
+        .instalar_do_fabricante("0", "SIM")
+        .unwrap()
+        .contains("Intel"));
+    assert!(chamadas.lock().unwrap().contains(&Acao::AssistenteIntel));
+}
+
+#[test]
+fn nao_baixa_sem_confirmacao_administrador_ou_oferta() {
+    let (app, chamadas) = com_ofertas(Falso::default());
+    assert_eq!(
+        app.instalar_do_fabricante("1", ""),
+        Err(Erro::Confirmacao("SIM"))
+    );
+    // A BIOS em dia não oferece nada para baixar.
+    for id in ["2", "9", "x"] {
+        assert_eq!(
+            app.instalar_do_fabricante(id, "SIM"),
+            Err(Erro::AtualizacaoDesconhecida)
+        );
+    }
+    assert!(chamadas.lock().unwrap().is_empty());
+
+    let (app, chamadas) = com_ofertas(Falso::default().com("Administrador", Ok("False")));
+    assert_eq!(
+        app.instalar_do_fabricante("1", "SIM"),
+        Err(Erro::SemAdministrador)
+    );
+    assert!(!chamadas.lock().unwrap().contains(&Acao::Baixar));
+}
+
+#[test]
+fn para_no_download_com_falha_e_no_instalador_com_erro() {
+    let (app, chamadas) = com_ofertas(Falso::default().com("Baixar", Err("sem rede")));
+    assert_eq!(
+        app.instalar_do_fabricante("1", "SIM"),
+        Err(sistema("sem rede"))
+    );
+    assert!(!chamadas.lock().unwrap().contains(&Acao::Executar));
+
+    let (app, _) = com_ofertas(Falso::default().com("Executar", Ok("-1\n")));
+    let erro = app.instalar_do_fabricante("1", "SIM").unwrap_err();
+    assert!(erro.to_string().contains("código -1"));
 }

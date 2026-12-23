@@ -4,6 +4,7 @@
 #![cfg(windows)]
 
 use zenite::nucleo::atualizacoes::{script_buscar, script_instalar};
+use zenite::nucleo::download::{script_baixar, script_executar, Fabricante};
 use zenite::nucleo::fabricantes::{script_bios_asus, script_nvidia};
 use zenite::nucleo::hardware;
 use zenite::sistema::shell::{rodar, tabela};
@@ -130,7 +131,7 @@ function Invoke-WebRequest { [pscustomobject]@{ Content = '<LookupValueSearch><L
 function Invoke-RestMethod {
     param($TimeoutSec, $Uri)
     if ($Uri -like '*psid=129&pfid=1008*') {
-        return [pscustomobject]@{ IDS = @([pscustomobject]@{ downloadInfo = [pscustomobject]@{ Version = '621.47'; ReleaseDateTime = 'hoje'; DetailsURL = 'https://www.nvidia.com/d' } }) }
+        return [pscustomobject]@{ IDS = @([pscustomobject]@{ downloadInfo = [pscustomobject]@{ Version = '621.47'; ReleaseDateTime = 'hoje'; DetailsURL = 'https://www.nvidia.com/d'; DownloadURL = 'https://us.download.nvidia.com/d.exe' } }) }
     }
     [pscustomobject]@{ Status = 'SUCCESS'; Result = [pscustomobject]@{ Obj = @(
         [pscustomobject]@{ Name = 'BIOS'; Files = @([pscustomobject]@{ Version = '332'; ReleaseDate = '2025/10/08'; IsRelease = '1' }, [pscustomobject]@{ Version = '400'; ReleaseDate = 'beta'; IsRelease = '0' }) },
@@ -146,8 +147,13 @@ fn script_da_nvidia() {
     let falsa = INTERNET_FALSA.replace('"', "''");
     let saida = rodar(&format!("{falsa}\n{script}")).unwrap();
     assert_eq!(
-        tabela(&saida, 3),
-        vec![vec!["621.47", "hoje", "https://www.nvidia.com/d"]]
+        tabela(&saida, 4),
+        vec![vec![
+            "621.47",
+            "hoje",
+            "https://www.nvidia.com/d",
+            "https://us.download.nvidia.com/d.exe"
+        ]]
     );
 }
 
@@ -156,5 +162,59 @@ fn script_da_bios_ignora_beta_e_outros_grupos() {
     let script = script_bios_asus("FX507VU").unwrap();
     let falsa = INTERNET_FALSA.replace('"', "''");
     let saida = rodar(&format!("{falsa}\n{script}")).unwrap();
-    assert_eq!(tabela(&saida, 2), vec![vec!["332", "2025/10/08"]]);
+    assert_eq!(tabela(&saida, 3), vec![vec!["332", "2025/10/08", ""]]);
+}
+
+/// Cria um arquivo qualquer, sem assinatura digital.
+fn arquivo_de_teste(nome: &str) -> std::path::PathBuf {
+    let caminho = std::env::temp_dir().join(format!("zenite-teste-{nome}.exe"));
+    std::fs::write(&caminho, b"nao assinado").unwrap();
+    caminho
+}
+
+/// Se o instalador fosse aberto, o marcador apareceria na saída.
+const EXECUCAO_FALSA: &str = "function Start-Process { [pscustomobject]@{ ExitCode = 0 } }";
+
+#[test]
+fn arquivo_sem_assinatura_nao_e_executado() {
+    let arquivo = arquivo_de_teste("sem-assinatura");
+    let script = script_executar(Fabricante::Nvidia, &arquivo);
+    let erro = rodar(&format!("{EXECUCAO_FALSA}\n{script}")).unwrap_err();
+    assert!(
+        erro.to_string().contains("Assinatura digital invalida"),
+        "{erro}"
+    );
+    assert!(!arquivo.exists(), "o arquivo recusado deve ser apagado");
+}
+
+#[test]
+fn so_executa_o_que_o_fabricante_assinou() {
+    let assinatura = |dono: &str| {
+        format!(
+            "function Get-AuthenticodeSignature {{ [pscustomobject]@{{ Status = 'Valid'; SignerCertificate = [pscustomobject]@{{ Subject = 'CN=x, O={dono}, C=US' }} }} }}"
+        )
+    };
+    let tentar = |nome: &str, fabricante, dono: &str| {
+        let script = script_executar(fabricante, &arquivo_de_teste(nome));
+        rodar(&format!("{EXECUCAO_FALSA}\n{}\n{script}", assinatura(dono)))
+    };
+    let nvidia = tentar("nv", Fabricante::Nvidia, "NVIDIA Corporation");
+    assert_eq!(nvidia.unwrap().trim(), "0");
+    let asus = tentar("asus", Fabricante::Asus, "ASUSTeK Computer Inc.");
+    assert_eq!(asus.unwrap().trim(), "0");
+    assert!(tentar("outro", Fabricante::Nvidia, "Golpe Ltda").is_err());
+    assert!(tentar("quase", Fabricante::Nvidia, "NVIDIA Corporation Falsa").is_err());
+    assert!(tentar("troca", Fabricante::Asus, "NVIDIA Corporation").is_err());
+}
+
+#[test]
+fn script_de_download_avisa_quando_falha() {
+    let destino = std::env::temp_dir()
+        .join("zenite-teste-download")
+        .join("a.exe");
+    let script = script_baixar("https://us.download.nvidia.com/a.exe", &destino);
+    let curl = |codigo: u8| format!("function curl.exe {{ $global:LASTEXITCODE = {codigo} }}");
+    assert!(rodar(&format!("{}\n{script}", curl(0))).is_ok());
+    let erro = rodar(&format!("{}\n{script}", curl(22))).unwrap_err();
+    assert!(erro.to_string().contains("download falhou"), "{erro}");
 }

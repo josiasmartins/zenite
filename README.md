@@ -8,9 +8,13 @@ firmware pelo Windows Update.
 | Peça | Onde o Zênite procura | Instala sozinho? |
 |---|---|---|
 | Som, câmera, Bluetooth, rede e demais | Windows Update | Sim, após confirmação |
-| Placa de vídeo NVIDIA | Windows Update e NVIDIA | Só o que vem do Windows Update |
-| BIOS de placas ASUS | Windows Update e ASUS | Só o que vem do Windows Update |
-| Vídeo AMD/Intel e BIOS de outras marcas | Windows Update | Mostra o link oficial |
+| Placa de vídeo NVIDIA | Windows Update e NVIDIA | Sim: baixa e instala |
+| BIOS de placas ASUS | Windows Update e ASUS | Sim: baixa e abre o instalador da ASUS |
+| Vídeo Intel | Windows Update | Instala o assistente oficial da Intel |
+| Vídeo AMD e BIOS de outras marcas | Windows Update | Não: mostra o link oficial |
+
+Antes de abrir um arquivo baixado, o Zênite confere se o endereço é do fabricante e se a
+assinatura digital é válida e pertence a ele.
 
 ## Usar
 
@@ -44,6 +48,8 @@ flowchart TD
     ps --> wmi[("WMI")]
     ps --> wu[("Windows Update")]
     ps --> marcas[("NVIDIA e ASUS")]
+    servico --> download["Download assinado<br/>nucleo/download.rs"]
+    download --> shell
 ```
 
 ### Antes de instalar

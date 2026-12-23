@@ -41,9 +41,12 @@ impl Shell for Demo {
                  {ID_FIRMWARE}\tFirmware\tASUS - BIOS 101\tUEFI\\RES\t2026-03-05\n"
             ),
             Acao::Nvidia => {
-                "621.47\t1 de dezembro de 2026\thttps://www.nvidia.com/pt-br/drivers/\n".into()
+                "621.47\t1 de dezembro de 2026\thttps://www.nvidia.com/pt-br/drivers/\thttps://us.download.nvidia.com/demo.exe\n".into()
             }
-            Acao::BiosAsus => "100\t2025/03/10\n99\t2025/01/05\n".into(),
+            Acao::BiosAsus => "100\t2025/03/10\t\n99\t2025/01/05\t\n".into(),
+            Acao::Tamanho => "1000\n".into(),
+            Acao::Executar => "0\n".into(),
+            Acao::Baixar | Acao::AssistenteIntel => String::new(),
             Acao::Instalar => {
                 let titulos = [
                     (ID_SOM, "Realtek - Áudio - 2.0.0"),
