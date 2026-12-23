@@ -59,6 +59,7 @@ const RESPOSTAS = {
   hardware: {
     fabricante: "ASUSTeK", modelo: "Notebook", placaMae: "ASUS X", bios: "1", biosData: "2026-01-01",
     suporte: null, administrador: true,
+    ficha: [{ rotulo: "Memória", valor: "16 GB" }],
     dispositivos: [
       { nome: "Webcam", categoria: "Câmera", fabricante: "F", versao: "1", data: "", problema: 0, hardwareIds: ["USB\\CAM"] },
       { nome: "Alto-falante", categoria: "Som", fabricante: "F", versao: "1", data: "", problema: 28, hardwareIds: ["HD\\SOM"] },
@@ -272,4 +273,12 @@ test("a confirmação aceita minúsculas e espaços, e envia a palavra certa", a
   const { $, pedidos } = await abrir({ digitar: (p) => ` ${p.toLowerCase()} ` });
   await clicar(botao($("fabricantes"), "Baixar e instalar"));
   assert.deepStrictEqual(instalacoes(pedidos), ["id=0&confirmacao=SIM"]);
+});
+
+test("a ficha mostra o computador, a placa-mãe, a BIOS e as peças", async () => {
+  const { $ } = await abrir();
+  const ficha = $("ficha").textContent;
+  for (const trecho of ["Notebook", "ASUS X", "2026-01-01", "Memória", "16 GB"]) {
+    assert.ok(ficha.includes(trecho), trecho);
+  }
 });

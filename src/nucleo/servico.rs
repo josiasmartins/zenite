@@ -103,8 +103,7 @@ impl Servico {
         let achados = self.consultar_fabricantes()?;
         Ok(lista(achados.iter().enumerate().map(|(i, v)| {
             let acao = match v.pacote {
-                Some(Pacote::Arquivo { .. }) => "instalar",
-                Some(Pacote::AssistenteIntel) => "assistente",
+                Some(_) => "instalar",
                 None => "",
             };
             objeto(&[
@@ -221,46 +220,74 @@ impl Servico {
             .executar(Acao::PontoDeRestauracao, SCRIPT_RESTAURACAO)
             .map_err(|e| Erro::PontoDeRestauracao(e.to_string()))?;
 
-        let Pacote::Arquivo { fabricante, url } = pacote else {
-            self.fase("Instalando o assistente da Intel", PathBuf::new(), 0);
-            self.shell
-                .executar(Acao::AssistenteIntel, download::SCRIPT_ASSISTENTE_INTEL)?;
-            return Ok((
-                "Assistente da Intel instalado. Abra-o para instalar o driver de vídeo.",
-                false,
-            ));
-        };
+        match pacote {
+            Pacote::Arquivo { fabricante, url } => {
+                let nome = format!("{fabricante:?}-instalador.exe");
+                let arquivo = self.baixar(url, &nome)?;
+                if firmware {
+                    // O download demora: confere de novo antes de gravar.
+                    self.exigir_energia()?;
+                }
+                self.fase("Conferindo a assinatura e instalando", PathBuf::new(), 0);
+                let script = download::script_executar(*fabricante, &arquivo);
+                // 1 e 3010: instalado, falta reiniciar.
+                self.executar_instalador(&script, &["0", "1", "3010"])?;
+                Ok((
+                    "Instalador concluído. Reinicie o computador para terminar.",
+                    true,
+                ))
+            }
+            Pacote::Catalogo { id } => {
+                let resposta = self
+                    .shell
+                    .executar(Acao::CatalogoLink, &download::script_link(id))?;
+                let (url, hash) = download::link_do_catalogo(&resposta).ok_or_else(|| {
+                    Erro::Sistema("A Microsoft não informou um link válido para o driver.".into())
+                })?;
+                let arquivo = self.baixar(&url, "driver.cab")?;
+                self.fase("Conferindo e instalando o driver", PathBuf::new(), 0);
+                let script = download::script_instalar_cab(&arquivo, &hash);
+                // 259: o Windows não aplicou porque o driver atual já é o melhor para a peça.
+                let codigo = self.executar_instalador(&script, &["0", "3010", "259"])?;
+                Ok(match codigo.as_str() {
+                    "259" => (
+                        "O Windows manteve o driver atual: este pacote não se aplica a esta peça.",
+                        false,
+                    ),
+                    "3010" => (
+                        "Driver instalado. Reinicie o computador para terminar.",
+                        true,
+                    ),
+                    _ => ("Driver instalado.", false),
+                })
+            }
+        }
+    }
 
+    fn baixar(&self, url: &str, nome: &str) -> Result<PathBuf, Erro> {
         let total = self
             .shell
             .executar(Acao::Tamanho, &download::script_tamanho(url))?
             .trim()
             .parse()
             .unwrap_or(0);
-        let arquivo = self.pasta.join(format!("{fabricante:?}-instalador.exe"));
+        let arquivo = self.pasta.join(nome);
         self.fase("Baixando", arquivo.clone(), total);
         self.shell
             .executar(Acao::Baixar, &download::script_baixar(url, &arquivo))?;
-        if firmware {
-            // O download demora: confere de novo antes de gravar.
-            self.exigir_energia()?;
-        }
-        self.fase("Conferindo a assinatura e instalando", PathBuf::new(), 0);
-        let saida = self.shell.executar(
-            Acao::Executar,
-            &download::script_executar(*fabricante, &arquivo),
-        )?;
-        let codigo = saida.lines().last().unwrap_or_default().trim();
-        // 1 e 3010: instalado, falta reiniciar.
-        if !matches!(codigo, "0" | "1" | "3010") {
-            return Err(Erro::Sistema(format!(
+        Ok(arquivo)
+    }
+
+    fn executar_instalador(&self, script: &str, aceitos: &[&str]) -> Result<String, Erro> {
+        let saida = self.shell.executar(Acao::Executar, script)?;
+        let codigo = saida.lines().last().unwrap_or_default().trim().to_string();
+        if aceitos.contains(&codigo.as_str()) {
+            Ok(codigo)
+        } else {
+            Err(Erro::Sistema(format!(
                 "O instalador não concluiu (código {codigo})."
-            )));
+            )))
         }
-        Ok((
-            "Instalador concluído. Reinicie o computador para terminar.",
-            true,
-        ))
     }
 
     /// Consulta o Windows Update e guarda o resultado para instalar depois.
@@ -385,6 +412,14 @@ fn computador_json(pc: &Computador, administrador: bool) -> String {
         ("biosData", texto(&pc.bios_data)),
         ("suporte", link(hardware::suporte_fabricante(pc))),
         ("administrador", administrador.to_string()),
+        (
+            "ficha",
+            lista(
+                pc.ficha
+                    .iter()
+                    .map(|(r, v)| objeto(&[("rotulo", texto(r)), ("valor", texto(v))])),
+            ),
+        ),
         ("dispositivos", dispositivos),
     ])
 }

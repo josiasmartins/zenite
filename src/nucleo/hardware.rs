@@ -9,6 +9,8 @@ pub struct Computador {
     pub bios: String,
     pub bios_data: String,
     pub dispositivos: Vec<Dispositivo>,
+    /// Ficha do computador: rótulo e valor, na ordem em que aparecem na tela.
+    pub ficha: Vec<(String, String)>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -46,6 +48,25 @@ Get-CimInstance Win32_PnPEntity | Where-Object { $_.Present -ne $false } | ForEa
     }
     @('dev', $_.PNPClass, $_.Name, $_.Manufacturer, $versao, $quando, [int]$_.ConfigManagerErrorCode, $_.DeviceID, (@($_.HardwareID) -join '|')) -join $t
 }
+# Cada item da ficha é opcional: se o Windows não informar, a detecção continua.
+function Ficha($rotulo, $valor) { if ($valor) { @('ficha', $rotulo, $valor) -join $t } }
+try { Get-CimInstance Win32_Processor | ForEach-Object { Ficha 'Processador' ($_.Name.Trim() + ' · ' + $_.NumberOfCores + ' núcleos, ' + $_.NumberOfLogicalProcessors + ' threads') } } catch {}
+try {
+    $m = @(Get-CimInstance Win32_PhysicalMemory)
+    if ($m.Count) {
+        $gb = [math]::Round(($m | Measure-Object Capacity -Sum).Sum / 1GB)
+        Ficha 'Memória' ([string]$gb + ' GB · ' + $m.Count + ' módulo(s) · ' + $m[0].ConfiguredClockSpeed + ' MT/s')
+    }
+} catch {}
+try {
+    Get-CimInstance Win32_VideoController | ForEach-Object {
+        $tela = ''
+        if ($_.CurrentHorizontalResolution) { $tela = ' · ' + $_.CurrentHorizontalResolution + ' x ' + $_.CurrentVerticalResolution + ' a ' + $_.CurrentRefreshRate + ' Hz' }
+        Ficha 'Vídeo' ($_.Name + $tela)
+    }
+} catch {}
+try { Get-CimInstance Win32_DiskDrive | ForEach-Object { Ficha 'Armazenamento' ($_.Model + ' · ' + [math]::Round($_.Size / 1e9) + ' GB') } } catch {}
+try { $so = Get-CimInstance Win32_OperatingSystem; Ficha 'Sistema' ($so.Caption + ' · versão ' + $so.Version + ' · ' + $so.OSArchitecture) } catch {}
 ";
 
 pub fn detectar(shell: &dyn Shell) -> Result<Computador, Erro> {
@@ -60,6 +81,7 @@ pub fn interpretar(texto: &str) -> Computador {
             "pc" => (pc.fabricante, pc.modelo) = (a, b),
             "mb" => pc.placa_mae = format!("{a} {b}").trim().to_string(),
             "bios" => (pc.bios, pc.bios_data) = (a, b),
+            "ficha" => pc.ficha.push((a, b)),
             _ => {}
         }
     }
@@ -174,7 +196,7 @@ mod testes {
     #[test]
     fn le_computador_e_dispositivos() {
         let texto = format!(
-            "pc\tASUS\tF15\nmb\tASUS\tFX507\nbios\t332\t2025-09-30\n{}",
+            "pc\tASUS\tF15\nmb\tASUS\tFX507\nbios\t332\t2025-09-30\n{}ficha\tMemória\t16 GB\n",
             linha("Camera", "Webcam", 0, "USB\\X")
         );
         let pc = interpretar(&texto);
@@ -182,6 +204,7 @@ mod testes {
             (pc.modelo.as_str(), pc.bios.as_str(), pc.placa_mae.as_str()),
             ("F15", "332", "ASUS FX507")
         );
+        assert_eq!(pc.ficha, vec![("Memória".into(), "16 GB".into())]);
         let d = &pc.dispositivos[0];
         assert_eq!(d.categoria(), "Câmera");
         assert_eq!(d.hardware_ids, vec!["PCI\\A", "PCI\\B"]);

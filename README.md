@@ -10,7 +10,7 @@ firmware pelo Windows Update.
 | Som, câmera, Bluetooth, rede e demais | Windows Update | Sim, após confirmação |
 | Placa de vídeo NVIDIA | Windows Update e NVIDIA | Sim: baixa e instala |
 | BIOS de placas ASUS | Windows Update e ASUS | Sim: baixa e abre o instalador da ASUS |
-| Vídeo Intel | Windows Update | Instala o assistente oficial da Intel |
+| Vídeo Intel e AMD, rede, som, Bluetooth e demais peças | Windows Update e Catálogo do Microsoft Update | Baixa, confere o hash e instala |
 | Vídeo AMD e BIOS de outras marcas | Windows Update | Não: mostra o link oficial |
 
 Antes de abrir um arquivo baixado, o Zênite confere se o endereço é do fabricante e se a
@@ -24,6 +24,11 @@ e abra. O executável não é assinado, então o Windows SmartScreen pode avisar
 Para compilar a partir do código, abra `Abrir Zenite.cmd` (precisa do Rust).
 
 Para instalar atualizações, execute como administrador.
+
+Fora a NVIDIA e a ASUS, o Zênite procura cada peça no Catálogo do Microsoft Update, pela
+identificação dela. O catálogo não tem API documentada e bloqueia por alguns minutos quem
+consulta demais; nesse caso a tela avisa quantas peças ficaram sem resposta. A ficha completa
+do computador (processador, memória, vídeo, discos e Windows) fica no topo da tela.
 
 O botão **Atualizar tudo** instala, nesta ordem: drivers do Windows Update, drivers dos
 fabricantes e, por último, uma etapa de BIOS/firmware com confirmação separada.

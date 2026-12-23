@@ -1,10 +1,10 @@
-//! Consulta direta aos fabricantes para saber se há driver de vídeo ou BIOS mais
-//! novos que os do Windows Update. Só consulta: o download é feito pelo usuário
-//! no site oficial.
+//! Junta o que há de mais novo fora do Windows Update: NVIDIA e ASUS direto do
+//! fabricante e as demais peças pelo Catálogo do Microsoft Update.
 //!
 //! Os serviços da NVIDIA e da ASUS são os que os próprios sites usam, mas não são
 //! APIs documentadas. Se mudarem, a peça aparece como "não verificada".
 
+use crate::nucleo::catalogo::{self, Resposta};
 use crate::nucleo::download::{Fabricante, Pacote};
 use crate::nucleo::hardware::{self, Computador, Dispositivo};
 use crate::sistema::shell::{tabela, Acao, Shell};
@@ -41,14 +41,98 @@ pub struct Verificacao {
 }
 
 pub fn verificar(shell: &dyn Shell, pc: &Computador) -> Vec<Verificacao> {
-    let mut lista: Vec<Verificacao> = pc
+    let videos: Vec<&Dispositivo> = pc
         .dispositivos
         .iter()
         .filter(|d| d.categoria() == "Vídeo")
-        .map(|d| video(shell, d))
         .collect();
+    let mut lista: Vec<Verificacao> = videos.iter().map(|d| video(shell, d)).collect();
     lista.push(bios(shell, pc));
+    catalogar(shell, pc, &videos, &mut lista);
     lista
+}
+
+/// Completa as placas de vídeo e acrescenta as demais peças que têm driver novo.
+fn catalogar(
+    shell: &dyn Shell,
+    pc: &Computador,
+    videos: &[&Dispositivo],
+    lista: &mut Vec<Verificacao>,
+) {
+    let respostas = catalogo::procurar(shell, &pc.dispositivos);
+    let falhou = respostas.is_err();
+    let respostas = respostas.unwrap_or_default();
+    for (i, v) in videos.iter().zip(lista.iter_mut()) {
+        let Some(consulta) = catalogo::consulta(i) else {
+            continue;
+        };
+        let resposta = respostas
+            .iter()
+            .find(|(n, _)| catalogo::consulta(&pc.dispositivos[*n]).as_ref() == Some(&consulta))
+            .map(|(_, r)| r);
+        match resposta {
+            Some(Resposta::Novo(a)) => ofertar(v, a),
+            Some(Resposta::EmDia) => {
+                v.situacao = Situacao::EmDia;
+                v.explicacao = "Não há driver mais novo no catálogo da Microsoft.".into();
+            }
+            _ if falhou || resposta.is_some() => {
+                v.explicacao = "Não consegui consultar o catálogo da Microsoft. Verifique a \
+                                internet e tente de novo."
+                    .into();
+            }
+            _ => {}
+        }
+    }
+    let sem_resposta = respostas
+        .iter()
+        .filter(|(n, r)| *r == Resposta::Falhou && pc.dispositivos[*n].categoria() != "Vídeo")
+        .count();
+    if sem_resposta > 0 {
+        lista.push(Verificacao {
+            componente: "Catálogo da Microsoft".into(),
+            tipo: "Outras peças",
+            instalado: String::new(),
+            disponivel: String::new(),
+            data: String::new(),
+            situacao: Situacao::NaoVerificado,
+            url: None,
+            explicacao: format!(
+                "{sem_resposta} peça(s) ficaram sem resposta. Aguarde alguns minutos e \
+                 clique em Verificar novamente."
+            ),
+            pacote: None,
+        });
+    }
+    for (n, resposta) in &respostas {
+        let d = &pc.dispositivos[*n];
+        if d.categoria() == "Vídeo" {
+            continue;
+        }
+        if let Resposta::Novo(a) = resposta {
+            let mut v = Verificacao {
+                componente: d.nome.clone(),
+                tipo: d.categoria(),
+                instalado: d.versao.clone(),
+                disponivel: String::new(),
+                data: String::new(),
+                situacao: Situacao::NaoVerificado,
+                url: None,
+                explicacao: String::new(),
+                pacote: None,
+            };
+            ofertar(&mut v, a);
+            lista.push(v);
+        }
+    }
+}
+
+fn ofertar(v: &mut Verificacao, a: &catalogo::Achado) {
+    v.disponivel = a.versao.clone();
+    v.data = a.data.clone();
+    v.situacao = Situacao::Desatualizado;
+    v.pacote = Some(Pacote::Catalogo { id: a.id.clone() });
+    v.explicacao = "Há um driver mais novo no catálogo da Microsoft.".into();
 }
 
 /// O Windows mostra `32.0.15.6607`; a NVIDIA chama a mesma versão de `566.07`.
@@ -144,12 +228,6 @@ fn video(shell: &dyn Shell, d: &Dispositivo) -> Verificacao {
             .into(),
         pacote: None,
     };
-    if d.nome.to_lowercase().contains("intel") {
-        v.pacote = Some(Pacote::AssistenteIntel);
-        v.explicacao = "A Intel não informa a versão por consulta automática. O Zênite pode \
-                        instalar o assistente oficial dela, que encontra e instala o driver."
-            .into();
-    }
     if !d.nome.to_lowercase().contains("nvidia") {
         return v;
     }

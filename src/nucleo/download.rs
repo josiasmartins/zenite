@@ -49,8 +49,10 @@ pub enum Pacote {
         fabricante: Fabricante,
         url: String,
     },
-    /// Programa oficial da Intel que encontra e instala os drivers dela.
-    AssistenteIntel,
+    /// Pacote de driver do Catálogo do Microsoft Update.
+    Catalogo {
+        id: String,
+    },
 }
 
 impl Pacote {
@@ -116,13 +118,67 @@ try {{
     )
 }
 
-pub const SCRIPT_ASSISTENTE_INTEL: &str = "
-$id = 'Intel.IntelDriverAndSupportAssistant'
-& winget.exe list --id $id --exact --disable-interactivity --accept-source-agreements | Out-Null
-if ($LASTEXITCODE -ne 0) {
-    & winget.exe install --id $id --exact --silent --disable-interactivity --accept-source-agreements --accept-package-agreements
-    if ($LASTEXITCODE -ne 0) { throw 'O winget nao conseguiu instalar o assistente da Intel.' }
-}";
+/// O link de cada pacote do catálogo só é informado no momento do download.
+pub fn script_link(id: &str) -> String {
+    format!(
+        "
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$id = {}
+$q = [string][char]34
+$um = '{{' + $q + 'size' + $q + ':0,' + $q + 'languages' + $q + ':' + $q + $q + ',' + $q + 'uidInfo' + $q + ':' + $q + $id + $q + ',' + $q + 'updateID' + $q + ':' + $q + $id + $q + '}}'
+$json = '[' + $um + ']'
+$r = Invoke-WebRequest -UseBasicParsing -Method Post -TimeoutSec 30 -Uri 'https://www.catalog.update.microsoft.com/DownloadDialog.aspx' -Body @{{ updateIDs = $json }}
+$url = [regex]::Match($r.Content, 'files\\[0\\]\\.url = ''([^'']+)''').Groups[1].Value
+$hash = [regex]::Match($r.Content, 'files\\[0\\]\\.sha256 = ''([^'']+)''').Groups[1].Value
+@($url, $hash) -join [char]9",
+        literal(id)
+    )
+}
+
+/// O link e o hash vêm da internet: só valem se forem da Microsoft e bem formados.
+pub fn link_do_catalogo(saida: &str) -> Option<(String, String)> {
+    let linha = saida.lines().last()?;
+    let (url, hash) = linha.split_once('\t')?;
+    let url = url.trim().replacen("http://", "https://", 1);
+    let hash = hash.trim().to_string();
+    let host = url.strip_prefix("https://")?.split_once('/')?.0;
+    let limpo = |t: &str, extras: &str| {
+        t.chars()
+            .all(|c| c.is_ascii_alphanumeric() || extras.contains(c))
+    };
+    (host.ends_with(".download.windowsupdate.com")
+        && limpo(&url, "-_./:")
+        && url.ends_with(".cab")
+        && !hash.is_empty()
+        && limpo(&hash, "+/="))
+    .then_some((url, hash))
+}
+
+/// Confere o hash com o arquivo travado, extrai e entrega ao Windows, que só
+/// aceita drivers assinados. A última linha é o código de saída do pnputil.
+pub fn script_instalar_cab(arquivo: &Path, sha256: &str) -> String {
+    format!(
+        "
+$arquivo = {}
+$pasta = Join-Path (Split-Path -Parent $arquivo) ([guid]::NewGuid())
+$trava = [IO.File]::Open($arquivo, 'Open', 'Read', 'Read')
+try {{
+    $hash = [Convert]::ToBase64String([Security.Cryptography.SHA256]::Create().ComputeHash($trava))
+    if ($hash -cne {}) {{ throw 'O arquivo baixado nao confere com o da Microsoft. Nada foi instalado.' }}
+    New-Item -ItemType Directory -Path $pasta | Out-Null
+    & expand.exe -F:* $arquivo $pasta | Out-Null
+    if ($LASTEXITCODE -ne 0) {{ throw 'Nao foi possivel abrir o pacote do driver.' }}
+    & pnputil.exe /add-driver (Join-Path $pasta '*.inf') /subdirs /install | Out-Null
+    $LASTEXITCODE
+}} finally {{
+    $trava.Close()
+    Remove-Item -LiteralPath $arquivo -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $pasta -Recurse -Force -ErrorAction SilentlyContinue
+}}",
+        literal(&arquivo.to_string_lossy()),
+        literal(sha256)
+    )
+}
 
 #[cfg(test)]
 mod testes {
@@ -151,6 +207,28 @@ mod testes {
             Fabricante::Asus,
             "https://us.download.nvidia.com/a.exe"
         ));
+    }
+
+    #[test]
+    fn so_aceita_link_da_microsoft_com_hash() {
+        let ok = |s: &str| link_do_catalogo(s).is_some();
+        assert_eq!(
+            link_do_catalogo("http://catalog.s.download.windowsupdate.com/d/a.cab\tAb+/=\r\n"),
+            Some((
+                "https://catalog.s.download.windowsupdate.com/d/a.cab".into(),
+                "Ab+/=".into()
+            ))
+        );
+        for ruim in [
+            "",
+            "https://golpe.test/a.cab\tAb=",
+            "https://x.download.windowsupdate.com.golpe.test/a.cab\tAb=",
+            "https://x.download.windowsupdate.com/a.cab\t",
+            "https://x.download.windowsupdate.com/a';calc.cab\tAb=",
+            "https://x.download.windowsupdate.com/a.exe\tAb=",
+        ] {
+            assert!(!ok(ruim), "{ruim}");
+        }
     }
 
     #[test]

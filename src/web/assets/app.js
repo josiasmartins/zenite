@@ -147,7 +147,7 @@ function desenharFabricantes() {
         criar("p", f.data ? `${f.explicacao} Publicada em ${f.data}.` : f.explicacao),
       );
       if (f.acao) {
-        const b = criar("button", textoDaAcao(f.acao), "acao");
+        const b = criar("button", textoDaAcao(), "acao");
         b.disabled = estado.ocupado;
         b.onclick = () => instalarDoFabricante(f, cartao);
         cartao.append(b);
@@ -204,9 +204,26 @@ async function carregarHardware() {
   if (!pc.administrador) {
     avisar("Você pode verificar tudo assim. Para instalar, feche o Zênite e abra como administrador.");
   }
+  desenharFicha(pc);
   desenharCategorias();
   desenharDispositivos();
   desenharTotais();
+}
+
+function desenharFicha(pc) {
+  const itens = [
+    { rotulo: "Computador", valor: nomeDoComputador(pc.fabricante, pc.modelo) },
+    { rotulo: "Placa-mãe", valor: pc.placaMae },
+    { rotulo: "BIOS", valor: `${pc.bios} (${pc.biosData})` },
+    ...pc.ficha,
+  ];
+  $("ficha").replaceChildren(
+    ...itens.map(({ rotulo, valor }) => {
+      const item = criar("div");
+      item.append(criar("dt", rotulo), criar("dd", valor));
+      return item;
+    }),
+  );
 }
 
 async function carregarWindows() {

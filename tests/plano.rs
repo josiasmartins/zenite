@@ -123,8 +123,8 @@ fn terminal_atualiza_tudo_com_as_duas_confirmacoes() {
     assert_eq!(r, Ok(true), "{texto}");
     // Windows (drivers e firmware), Intel e NVIDIA.
     assert_eq!(quantas(&chamadas, Acao::Instalar), 2);
-    assert_eq!(quantas(&chamadas, Acao::AssistenteIntel), 1);
-    assert_eq!(quantas(&chamadas, Acao::Executar), 1);
+    assert_eq!(quantas(&chamadas, Acao::CatalogoLink), 1);
+    assert_eq!(quantas(&chamadas, Acao::Executar), 2);
 }
 
 #[test]

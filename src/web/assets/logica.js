@@ -92,22 +92,15 @@ const ORDEM = ["desatualizado", "naoVerificado", "emDia"];
 const porUrgencia = (fabricantes) =>
   [...fabricantes].sort((a, b) => ORDEM.indexOf(a.situacao) - ORDEM.indexOf(b.situacao));
 
-const textoDaAcao = (acao) =>
-  acao === "assistente" ? "Instalar assistente da Intel" : "Baixar e instalar";
+const textoDaAcao = () => "Baixar e instalar";
 
-const resumoDaOferta = (f) =>
-  f.acao === "assistente"
-    ? [
-        "Instalar o Intel Driver & Support Assistant pelo winget",
-        "Inclui aceitar os termos de licença da Intel e da loja do winget",
-      ]
-    : [
-        `${f.componente}: versão ${f.instalado} → ${f.disponivel}`,
-        "Baixar do site do fabricante e conferir a assinatura digital antes de abrir",
-        f.tipo === "BIOS"
-          ? "O computador vai reiniciar se o instalador da ASUS pedir"
-          : "A tela pode piscar durante a instalação",
-      ];
+const resumoDaOferta = (f) => [
+  `${f.componente}: versão ${f.instalado} → ${f.disponivel}`,
+  "Baixar da fonte oficial e conferir o arquivo antes de instalar",
+  f.tipo === "BIOS"
+    ? "O computador vai reiniciar se o instalador da ASUS pedir"
+    : "A tela pode piscar durante a instalação",
+];
 
 function textoDoProgresso({ fase, baixado, total }) {
   if (!total) return `${fase}…`;

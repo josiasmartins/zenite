@@ -4,8 +4,9 @@
 #![cfg(windows)]
 
 use zenite::nucleo::atualizacoes::{script_buscar, script_instalar};
+use zenite::nucleo::catalogo::script_procurar;
 use zenite::nucleo::download::{
-    script_baixar, script_executar, Fabricante, SCRIPT_ASSISTENTE_INTEL,
+    link_do_catalogo, script_baixar, script_executar, script_instalar_cab, script_link, Fabricante,
 };
 use zenite::nucleo::fabricantes::{script_bios_asus, script_nvidia};
 use zenite::nucleo::hardware;
@@ -222,17 +223,54 @@ fn script_de_download_avisa_quando_falha() {
     assert!(erro.to_string().contains("download falhou"), "{erro}");
 }
 
+/// Responde como o catálogo, sem acessar a internet.
+fn catalogo_falso(corpo: &str) -> String {
+    format!("function Invoke-WebRequest {{ param([switch]$UseBasicParsing, $Method, $TimeoutSec, $Uri, $Body) {corpo} }}")
+}
+
 #[test]
-fn assistente_da_intel_so_instala_se_faltar() {
-    let winget = |instalado: u8, instalar: u8| {
-        format!(
-            "function winget.exe {{ if ($args[0] -eq 'list') {{ $global:LASTEXITCODE = {instalado} }} else {{ Write-Output 'INSTALOU'; $global:LASTEXITCODE = {instalar} }} }}"
-        )
-    };
-    let tentar = |a, b| rodar(&format!("{}\n{SCRIPT_ASSISTENTE_INTEL}", winget(a, b)));
-    assert!(!tentar(0, 1).unwrap().contains("INSTALOU"));
-    assert!(tentar(1, 0).is_ok());
-    assert!(tentar(1, 1).is_err());
+fn le_as_linhas_do_catalogo() {
+    let pagina = "$q = [string][char]34; $html = '<tr id=AAAAAAAA-0000-0000-0000-000000000000_R1 ><td class=x id=c_C2_R1>Windows 11</td><td id=c_C4_R1> 9/2/2026 </td><td id=c_C5_R1>32.0.101.7092</td></tr>'; $html = [regex]::Replace($html, '(id|class)=([^ >]+)', ('$1=' + $q + '$2' + $q)).ToLower().Replace('windows', 'Windows').Replace('_r', '_R').Replace('_c', '_C'); @{ Content = $html }";
+    let script = script_procurar(&["3|PCI\\VEN_8086&DEV_A7A8".to_string()]);
+    let saida = rodar(&format!("{}\n{script}", catalogo_falso(pagina))).unwrap();
+    assert_eq!(
+        saida.trim(),
+        "3\taaaaaaaa-0000-0000-0000-000000000000\tWindows 11\t9/2/2026\t32.0.101.7092"
+    );
+}
+
+#[test]
+fn falha_de_rede_no_catalogo_marca_so_a_peca() {
+    let script = script_procurar(&["7|PCI\\VEN_1".to_string()]);
+    let saida = rodar(&format!("{}\n{script}", catalogo_falso("throw 'sem rede'"))).unwrap();
+    assert_eq!(saida.trim(), "7\tERRO");
+}
+
+#[test]
+fn pede_o_link_e_o_hash_do_pacote() {
+    let pagina = "$a = [string][char]39; if ($Body.updateIDs -notlike '*abc-1*') { throw 'sem id' }; $null = ConvertFrom-Json $Body.updateIDs; @{ Content = ('downloadInformation[0].files[0].url = ' + $a + 'https://x.download.windowsupdate.com/a.cab' + $a + '; downloadInformation[0].files[0].sha256 = ' + $a + 'q80=' + $a + ';') }";
+    let saida = rodar(&format!(
+        "{}\n{}",
+        catalogo_falso(pagina),
+        script_link("abc-1")
+    ))
+    .unwrap();
+    assert_eq!(
+        link_do_catalogo(&saida),
+        Some((
+            "https://x.download.windowsupdate.com/a.cab".into(),
+            "q80=".into()
+        ))
+    );
+}
+
+#[test]
+fn pacote_com_hash_diferente_nao_e_instalado() {
+    let arquivo = std::env::temp_dir().join(format!("zenite-teste-{}.cab", std::process::id()));
+    std::fs::write(&arquivo, b"nao e um driver").unwrap();
+    let erro = rodar(&script_instalar_cab(&arquivo, "outro=")).unwrap_err();
+    assert!(erro.to_string().contains("nao confere"), "{erro}");
+    assert!(!arquivo.exists());
 }
 
 /// Ponto de restauração falso: falha enquanto a proteção não for ligada.
@@ -258,4 +296,27 @@ fn liga_a_protecao_do_sistema_so_quando_precisa() {
 fn erro_do_windows_chega_sem_o_ruido_do_powershell() {
     let erro = restauracao(false, false).unwrap_err().to_string();
     assert_eq!(erro, "protecao desligada");
+}
+
+/// Troca as esperas por nada, para o teste não demorar.
+fn sem_espera(script: &str) -> String {
+    format!("function Start-Sleep {{ param($Seconds) Write-Output ('ESPEROU ' + $Seconds) | Out-Host }}\n{script}")
+}
+
+#[test]
+fn pagina_vazia_do_catalogo_nao_e_o_mesmo_que_nada_encontrado() {
+    let procurar = |corpo: &str| {
+        let script = script_procurar(&["1|PCI\\VEN_1".to_string()]);
+        rodar(&sem_espera(&format!("{}\n{script}", catalogo_falso(corpo)))).unwrap()
+    };
+    let bloqueada = procurar("@{ Content = 'pagina sem resultados' }");
+    assert!(
+        bloqueada.contains("1\tERRO") && bloqueada.contains("ESPEROU 30"),
+        "{bloqueada}"
+    );
+    let vazia = procurar("@{ Content = 'noResultText' }");
+    assert!(
+        !vazia.contains("ERRO") && !vazia.contains("ESPEROU"),
+        "{vazia}"
+    );
 }

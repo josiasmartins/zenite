@@ -175,7 +175,7 @@ fn avisa_video_desatualizado_e_bios_em_dia() {
     assert!(json.contains(r#""instalado":"100","disponivel":"100""#));
     assert!(json.contains("desatualizado") && json.contains("emDia"));
     // A Intel não tem consulta automática.
-    assert!(json.contains("naoVerificado"));
+    assert!(json.contains("32.0.101.7092"), "a Intel vem do catálogo");
 }
 
 #[test]
@@ -246,13 +246,36 @@ fn bios_exige_carregador_antes_e_depois_do_download() {
 }
 
 #[test]
-fn intel_instala_o_assistente_oficial() {
+fn intel_e_baixada_do_catalogo_sem_outros_programas() {
     let (app, chamadas) = com_ofertas(Falso::default());
-    assert!(app
-        .instalar_do_fabricante("0", "SIM")
-        .unwrap()
-        .contains("Intel"));
-    assert!(chamadas.lock().unwrap().contains(&Acao::AssistenteIntel));
+    let r = app.instalar_do_fabricante("0", "SIM").unwrap();
+    assert!(r.contains("Driver instalado"), "{r}");
+    assert_eq!(
+        *chamadas.lock().unwrap(),
+        vec![
+            Acao::Administrador,
+            Acao::PontoDeRestauracao,
+            Acao::CatalogoLink,
+            Acao::Tamanho,
+            Acao::Baixar,
+            Acao::Executar
+        ]
+    );
+}
+
+#[test]
+fn explica_quando_o_windows_mantem_o_driver_atual() {
+    let (app, _) = com_ofertas(Falso::default().com("Executar", Ok("259")));
+    let r = app.instalar_do_fabricante("0", "SIM").unwrap();
+    assert!(r.contains("manteve o driver atual"), "{r}");
+}
+
+#[test]
+fn link_de_fora_da_microsoft_nao_e_baixado() {
+    let (app, chamadas) =
+        com_ofertas(Falso::default().com("CatalogoLink", Ok("https://golpe.test/a.cab\tAb=")));
+    assert!(app.instalar_do_fabricante("0", "SIM").is_err());
+    assert!(!chamadas.lock().unwrap().contains(&Acao::Baixar));
 }
 
 #[test]
@@ -291,4 +314,33 @@ fn para_no_download_com_falha_e_no_instalador_com_erro() {
     let (app, _) = com_ofertas(Falso::default().com("Executar", Ok("-1\n")));
     let erro = app.instalar_do_fabricante("1", "SIM").unwrap_err();
     assert!(erro.to_string().contains("código -1"));
+}
+
+#[test]
+fn qualquer_peca_com_driver_novo_vira_oferta() {
+    let pc = "dev\tNet\tWi-Fi\tIntel\t1.0.0.0\t2024-01-01\t0\tPCI\\x\tPCI\\VEN_8086&DEV_2725\n";
+    let linha = "0\tid-wifi\tWindows 11\t9/2/2026\t2.0.0.0\n";
+    let falso = Falso::default()
+        .com("Detectar", Ok(pc))
+        .com("Catalogo", Ok(linha));
+    let app = Servico::new(Box::new(falso));
+    let ofertas = app.consultar_fabricantes().unwrap();
+    let wifi = ofertas.iter().find(|o| o.componente == "Wi-Fi").unwrap();
+    assert_eq!((wifi.tipo, wifi.disponivel.as_str()), ("Rede", "2.0.0.0"));
+    assert!(wifi.pacote.is_some());
+}
+
+#[test]
+fn catalogo_fora_do_ar_nao_vira_em_dia() {
+    let app = Servico::new(Box::new(Falso::default().com("Catalogo", Err("sem rede"))));
+    let ofertas = app.consultar_fabricantes().unwrap();
+    let intel = ofertas
+        .iter()
+        .find(|o| o.componente.contains("Intel"))
+        .unwrap();
+    assert!(
+        intel.explicacao.contains("Não consegui consultar"),
+        "{}",
+        intel.explicacao
+    );
 }

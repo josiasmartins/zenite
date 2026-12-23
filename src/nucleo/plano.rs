@@ -52,8 +52,8 @@ pub fn montar(atualizacoes: &[Atualizacao], ofertas: &[Verificacao]) -> Plano {
     let mut bios = None;
     for (i, v) in ofertas.iter().enumerate() {
         let item = match &v.pacote {
-            Some(Pacote::AssistenteIntel) => {
-                "Assistente oficial da Intel (aceita os termos da Intel)".to_string()
+            Some(Pacote::Catalogo { .. }) => {
+                format!("{}: {} → {}", v.componente, v.instalado, v.disponivel)
             }
             Some(Pacote::Arquivo { .. }) => {
                 format!("{}: {} → {}", v.componente, v.instalado, v.disponivel)
