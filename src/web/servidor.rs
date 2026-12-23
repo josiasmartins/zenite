@@ -6,6 +6,7 @@ use crate::nucleo::servico::Servico;
 use crate::web::json::{objeto, texto};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -88,6 +89,11 @@ impl Servidor {
         }
     }
 
+    /// Executável a reabrir, se o Zênite acabou de se atualizar.
+    pub fn reiniciar_em(&self) -> Option<PathBuf> {
+        self.servico.reiniciar_em()
+    }
+
     pub fn responder(&self, p: &Pedido) -> Resposta {
         if p.host != format!("127.0.0.1:{}", self.porta) {
             return erro(403, "Host não permitido.");
@@ -114,6 +120,12 @@ impl Servidor {
             ("GET", "/api/fabricantes") => self.servico.fabricantes(),
             ("GET", "/api/plano") => self.servico.plano_json(),
             ("GET", "/api/progresso") => self.servico.progresso(),
+            ("GET", "/api/versao") => self.servico.versao_json(),
+            // Depois da troca, este processo encerra e o novo é aberto.
+            ("POST", "/api/atualizar-zenite") => self.servico.atualizar_zenite().map(|_| {
+                self.encerrar.store(true, Ordering::SeqCst);
+                "{}".into()
+            }),
             ("POST", "/api/fabricante") => self
                 .servico
                 .instalar_do_fabricante(campo(&p.corpo, "id"), campo(&p.corpo, "confirmacao")),

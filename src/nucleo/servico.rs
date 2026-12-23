@@ -6,6 +6,7 @@ use crate::nucleo::download::{self, Pacote};
 use crate::nucleo::fabricantes::{self, Verificacao};
 use crate::nucleo::hardware::{self, Computador};
 use crate::nucleo::plano::{self, Alvo, Plano};
+use crate::nucleo::proprio;
 use crate::sistema::shell::{Acao, Shell};
 use crate::web::json::{lista, objeto, texto};
 use std::path::PathBuf;
@@ -37,6 +38,10 @@ pub struct Servico {
     ofertas: Mutex<Vec<Verificacao>>,
     progresso: Mutex<Progresso>,
     pasta: PathBuf,
+    /// O arquivo do Zênite em execução.
+    executavel: PathBuf,
+    /// Preenchido depois que o Zênite se atualiza: é o que deve ser reaberto.
+    reiniciar: Mutex<Option<PathBuf>>,
 }
 
 #[derive(Default, Clone)]
@@ -56,7 +61,59 @@ impl Servico {
             ofertas: Mutex::default(),
             progresso: Mutex::default(),
             pasta: std::env::temp_dir().join("zenite"),
+            executavel: std::env::current_exe().unwrap_or_default(),
+            reiniciar: Mutex::default(),
         }
+    }
+
+    pub fn versao_nova(&self) -> Result<Option<String>, Erro> {
+        proprio::versao_nova(self.shell.as_ref(), proprio::VERSAO)
+    }
+
+    pub fn versao_json(&self) -> Result<String, Erro> {
+        let nova = self.versao_nova()?;
+        Ok(objeto(&[
+            ("atual", texto(proprio::VERSAO)),
+            ("nova", link(nova.as_deref())),
+        ]))
+    }
+
+    pub fn reiniciar_em(&self) -> Option<PathBuf> {
+        self.reiniciar.lock().ok()?.clone()
+    }
+
+    /// Baixa a última release, confere o hash e troca o executável.
+    pub fn atualizar_zenite(&self) -> Result<PathBuf, Erro> {
+        let _trava = self
+            .instalando
+            .try_lock()
+            .map_err(|_| Erro::InstalacaoEmAndamento)?;
+        let tag = self
+            .versao_nova()?
+            .ok_or_else(|| Erro::Sistema("Você já tem a versão mais recente.".into()))?;
+        let resultado = self.substituir(&tag);
+        self.fase("", PathBuf::new(), 0);
+        let destino = resultado?;
+        *self.reiniciar.lock().map_err(trava_quebrada)? = Some(destino.clone());
+        Ok(destino)
+    }
+
+    fn substituir(&self, tag: &str) -> Result<PathBuf, Erro> {
+        let atual = &self.executavel;
+        let (exe, sha) = proprio::enderecos(tag);
+        // Ao lado do executável: a troca é só renomear, no mesmo disco.
+        let novo = atual.with_file_name("zenite-novo.tmp");
+        let hash = atual.with_file_name("zenite-novo.sha256.tmp");
+        self.baixar_para(&exe, &novo)?;
+        self.shell
+            .executar(Acao::Baixar, &download::script_baixar(&sha, &hash))?;
+        self.fase("Conferindo e trocando o programa", PathBuf::new(), 0);
+        let destino = proprio::destino(atual, tag);
+        self.shell.executar(
+            Acao::Trocar,
+            &proprio::script_trocar(&novo, &hash, atual, &destino),
+        )?;
+        Ok(destino)
     }
 
     pub fn instalando(&self) -> bool {
@@ -265,17 +322,22 @@ impl Servico {
     }
 
     fn baixar(&self, url: &str, nome: &str) -> Result<PathBuf, Erro> {
+        let arquivo = self.pasta.join(nome);
+        self.baixar_para(url, &arquivo)?;
+        Ok(arquivo)
+    }
+
+    fn baixar_para(&self, url: &str, arquivo: &std::path::Path) -> Result<(), Erro> {
         let total = self
             .shell
             .executar(Acao::Tamanho, &download::script_tamanho(url))?
             .trim()
             .parse()
             .unwrap_or(0);
-        let arquivo = self.pasta.join(nome);
-        self.fase("Baixando", arquivo.clone(), total);
+        self.fase("Baixando", arquivo.to_path_buf(), total);
         self.shell
-            .executar(Acao::Baixar, &download::script_baixar(url, &arquivo))?;
-        Ok(arquivo)
+            .executar(Acao::Baixar, &download::script_baixar(url, arquivo))?;
+        Ok(())
     }
 
     fn executar_instalador(&self, script: &str, aceitos: &[&str]) -> Result<String, Erro> {

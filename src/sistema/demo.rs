@@ -60,7 +60,9 @@ impl Shell for Demo {
             Acao::BiosAsus => "100\t2025/03/10\t\n99\t2025/01/05\t\n".into(),
             Acao::Tamanho => "1000\n".into(),
             Acao::Executar => "0\n".into(),
-            Acao::Baixar => String::new(),
+            Acao::Baixar | Acao::Trocar => String::new(),
+            // Uma versão fictícia, para a demonstração mostrar o aviso.
+            Acao::Versao => "v99.0.0\n".into(),
             // Só a Intel UHD tem uma identificação que pode ser procurada.
             Acao::Catalogo => script
                 .split('\'')

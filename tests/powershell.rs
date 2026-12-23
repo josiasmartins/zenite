@@ -10,6 +10,7 @@ use zenite::nucleo::download::{
 };
 use zenite::nucleo::fabricantes::{script_bios_asus, script_nvidia};
 use zenite::nucleo::hardware;
+use zenite::nucleo::proprio::{script_trocar, ANTERIOR, SCRIPT_VERSAO};
 use zenite::nucleo::servico::SCRIPT_RESTAURACAO;
 use zenite::sistema::shell::{rodar, tabela};
 
@@ -319,4 +320,48 @@ fn pagina_vazia_do_catalogo_nao_e_o_mesmo_que_nada_encontrado() {
         !vazia.contains("ERRO") && !vazia.contains("ESPEROU"),
         "{vazia}"
     );
+}
+
+/// Troca de verdade um programa que está rodando, com arquivos temporários.
+#[test]
+fn le_a_tag_da_ultima_release() {
+    let falso = "function Invoke-RestMethod { param($TimeoutSec, $Uri) @{ tag_name = 'v1.2.3' } }";
+    assert_eq!(
+        rodar(&format!("{falso}\n{SCRIPT_VERSAO}")).unwrap().trim(),
+        "v1.2.3"
+    );
+}
+
+#[test]
+fn troca_o_executavel_em_uso_so_quando_o_hash_confere() {
+    let pasta = std::env::temp_dir().join(format!("zenite-troca-{}", std::process::id()));
+    std::fs::create_dir_all(&pasta).unwrap();
+    let atual = pasta.join("programa.exe");
+    std::fs::copy("C:\\Windows\\System32\\PING.EXE", &atual).unwrap();
+    let mut rodando = std::process::Command::new(&atual)
+        .args(["-n", "60", "127.0.0.1"])
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+
+    let novo = pasta.join("novo.tmp");
+    let hash = pasta.join("novo.sha256.tmp");
+    let trocar = || rodar(&script_trocar(&novo, &hash, &atual, &atual));
+
+    std::fs::write(&novo, b"abc").unwrap();
+    std::fs::write(&hash, format!("{}  programa.exe", "0".repeat(64))).unwrap();
+    assert!(trocar().unwrap_err().to_string().contains("nao confere"));
+    assert!(atual.exists() && !novo.exists());
+    assert_ne!(std::fs::read(&atual).unwrap(), b"abc");
+
+    std::fs::write(&novo, b"abc").unwrap();
+    let certo = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    std::fs::write(&hash, format!("{certo}  programa.exe\r\n")).unwrap();
+    trocar().unwrap();
+    assert_eq!(std::fs::read(&atual).unwrap(), b"abc");
+    assert!(pasta.join(ANTERIOR).exists() && !hash.exists());
+
+    rodando.kill().unwrap();
+    rodando.wait().unwrap();
+    std::fs::remove_dir_all(&pasta).unwrap();
 }

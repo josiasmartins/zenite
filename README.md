@@ -33,6 +33,16 @@ do computador (processador, memória, vídeo, discos e Windows) fica no topo da 
 O botão **Atualizar tudo** instala, nesta ordem: drivers do Windows Update, drivers dos
 fabricantes e, por último, uma etapa de BIOS/firmware com confirmação separada.
 
+Quando sai uma versão nova, o Zênite avisa na tela. Um clique baixa o executável da release,
+confere o SHA-256 publicado, troca o arquivo e reabre. Sem a tela:
+
+```powershell
+.\zenite.exe --atualizar-zenite
+```
+
+Para saber se há versão nova, o Zênite consulta a API do GitHub ao abrir. O hash detecta
+download corrompido, mas não substitui uma assinatura digital, que o executável não tem.
+
 O mesmo plano roda sem a tela, em um terminal aberto como administrador:
 
 ```powershell

@@ -15,6 +15,8 @@ pub enum Acao {
     Executar,
     Catalogo,
     CatalogoLink,
+    Versao,
+    Trocar,
     Instalar,
     Administrador,
     Energia,

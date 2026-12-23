@@ -83,6 +83,8 @@ const RESPOSTAS = {
   instalar: { itens: [{ titulo: "Driver de som", ok: true }], reiniciar: true },
   fabricante: { mensagem: "Instalador concluído.", reiniciar: true },
   progresso: { fase: "", baixado: 0, total: 0 },
+  versao: { atual: "0.7.0", nova: null },
+  "atualizar-zenite": {},
   sair: {},
 };
 
@@ -281,4 +283,31 @@ test("a ficha mostra o computador, a placa-mãe, a BIOS e as peças", async () =
   for (const trecho of ["Notebook", "ASUS X", "2026-01-01", "Memória", "16 GB"]) {
     assert.ok(ficha.includes(trecho), trecho);
   }
+});
+
+const COM_NOVIDADE = { versao: { atual: "0.7.0", nova: "v0.8.0" } };
+
+test("sem versão nova, o aviso fica escondido", async () => {
+  const { $ } = await abrir();
+  assert.strictEqual($("novidade").hidden, true);
+  assert.strictEqual($("versao").textContent, "Versão 0.7.0");
+});
+
+test("com versão nova, um clique atualiza o Zênite e encerra a tela", async () => {
+  const { $, pedidos, body } = await abrir({ respostas: COM_NOVIDADE });
+  assert.strictEqual($("novidade").hidden, false);
+  assert.match($("novidade-texto").textContent, /v0\.8\.0/);
+  await clicar($("atualizar-zenite"));
+  assert.ok(pedidos.some((p) => p.nome === "atualizar-zenite"));
+  assert.match(body.textContent, /Zênite atualizado/);
+});
+
+test("se a atualização do Zênite falhar, a tela continua e mostra o motivo", async () => {
+  const { $, body } = await abrir({
+    respostas: { ...COM_NOVIDADE, "atualizar-zenite": new Error("hash diferente") },
+  });
+  await clicar($("atualizar-zenite"));
+  assert.strictEqual($("aviso").textContent, "hash diferente");
+  assert.match($("novidade-texto").textContent, /continua igual/);
+  assert.strictEqual(body.textContent, "");
 });

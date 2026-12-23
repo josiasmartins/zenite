@@ -370,6 +370,38 @@ async function atualizarTudo() {
   }
 }
 
+// Sem internet o aviso simplesmente não aparece.
+async function verificarVersao() {
+  const v = await api("versao").catch(() => null);
+  if (!v) return;
+  $("versao").textContent = `Versão ${v.atual}`;
+  $("novidade").hidden = !v.nova;
+  if (v.nova) $("novidade-texto").textContent = `O Zênite ${v.nova} está disponível.`;
+}
+
+async function atualizarZenite() {
+  ocupar(true);
+  avisar("");
+  const barra = criar("progress");
+  $("novidade-texto").textContent = "Baixando a nova versão…";
+  $("novidade").append(barra);
+  const relogio = acompanhar($("novidade-texto"), barra);
+  try {
+    await api("atualizar-zenite", "");
+    document.body.replaceChildren(
+      criar("main", "Zênite atualizado. A nova versão está abrindo em outra janela."),
+    );
+    window.close();
+  } catch (e) {
+    $("novidade-texto").textContent = "A atualização não foi concluída. A versão atual continua igual.";
+    avisar(e.message);
+    ocupar(false);
+  } finally {
+    clearInterval(relogio);
+    barra.remove();
+  }
+}
+
 async function instalarDoFabricante(f, cartao) {
   const palavra = await pedirConfirmacao(resumoDaOferta(f), f.tipo === "BIOS");
   if (palavra === null) return;
@@ -430,6 +462,7 @@ async function instalarSelecionadas(palavra) {
 }
 
 $("atualizar-tudo").onclick = atualizarTudo;
+$("atualizar-zenite").onclick = atualizarZenite;
 $("busca").oninput = desenharDispositivos;
 $("verificar").onclick = verificar;
 $("sair").onclick = async () => {
@@ -442,4 +475,5 @@ $("sair").onclick = async () => {
   }
 };
 
+verificarVersao();
 verificar();

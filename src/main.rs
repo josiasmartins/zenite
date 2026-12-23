@@ -1,6 +1,7 @@
 use std::net::TcpListener;
 use std::process::{Command, ExitCode};
 use std::sync::Arc;
+use zenite::nucleo::proprio;
 use zenite::nucleo::servico::Servico;
 use zenite::sistema::demo::Demo;
 use zenite::sistema::shell::{rodar, PowerShell, Shell};
@@ -25,17 +26,36 @@ fn main() -> ExitCode {
 
 fn iniciar() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    const OPCOES: [&str; 3] = ["--demo", "--sem-janela", "--atualizar-tudo"];
+    const OPCOES: [&str; 4] = [
+        "--demo",
+        "--sem-janela",
+        "--atualizar-tudo",
+        "--atualizar-zenite",
+    ];
     if let Some(a) = args.iter().find(|a| !OPCOES.contains(&a.as_str())) {
         return Err(format!("opção desconhecida: {a}. Use: {}.", OPCOES.join(", ")).into());
     }
     let tem = |opcao: &str| args.iter().any(|a| a == opcao);
+
+    apagar_anterior();
 
     let shell: Box<dyn Shell> = if tem("--demo") {
         Box::new(Demo)
     } else {
         Box::new(PowerShell)
     };
+    if tem("--atualizar-zenite") {
+        let servico = Servico::new(shell);
+        match servico.versao_nova()? {
+            None => println!("Você já tem a versão mais recente ({}).", proprio::VERSAO),
+            Some(tag) => {
+                println!("Baixando o Zênite {tag}...");
+                let destino = servico.atualizar_zenite()?;
+                println!("Atualizado: {}", destino.display());
+            }
+        }
+        return Ok(());
+    }
     if tem("--atualizar-tudo") {
         let tudo_certo = terminal::atualizar_tudo(
             &Servico::new(shell),
@@ -62,8 +82,33 @@ fn iniciar() -> Result<(), Box<dyn std::error::Error>> {
     if !tem("--sem-janela") {
         abrir_janela(&url);
     }
-    Arc::new(Servidor::new(Servico::new(shell), token, porta)).servir(escuta);
+    let servidor = Arc::new(Servidor::new(Servico::new(shell), token, porta));
+    Arc::clone(&servidor).servir(escuta);
+    if let Some(novo) = servidor.reiniciar_em() {
+        // Na demonstração nada é trocado, então reabre o próprio arquivo.
+        let novo = if novo.exists() {
+            novo
+        } else {
+            std::env::current_exe()?
+        };
+        Command::new(novo).args(&args).spawn()?;
+    }
     Ok(())
+}
+
+/// Remove o executável deixado pela última atualização.
+fn apagar_anterior() {
+    let Ok(atual) = std::env::current_exe() else {
+        return;
+    };
+    let antigo = atual.with_file_name(proprio::ANTERIOR);
+    if antigo.exists() {
+        // O processo antigo pode ainda estar terminando.
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            let _ = std::fs::remove_file(antigo);
+        });
+    }
 }
 
 /// Janela sem barra de navegador pelo Edge; se não der, usa o navegador padrão.

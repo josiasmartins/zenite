@@ -122,3 +122,14 @@ fn entrega_o_plano() {
     assert!(r.contains(r#""alvo":"windows""#) && r.contains(r#""alvo":"fabricante""#));
     assert!(pedir(porta, "GET", "/api/plano", "", "").starts_with("HTTP/1.1 403"));
 }
+
+#[test]
+fn atualiza_o_zenite_e_encerra_para_reabrir() {
+    let (porta, servidor) = ligar();
+    let r = pedir(porta, "GET", "/api/versao", "segredo", "");
+    assert!(r.contains(r#""nova":"v99.0.0""#), "{r}");
+    assert!(pedir(porta, "POST", "/api/atualizar-zenite", "", "").starts_with("HTTP/1.1 403"));
+    let r = pedir(porta, "POST", "/api/atualizar-zenite", "segredo", "");
+    assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+    servidor.join().unwrap();
+}

@@ -344,3 +344,31 @@ fn catalogo_fora_do_ar_nao_vira_em_dia() {
         intel.explicacao
     );
 }
+
+#[test]
+fn atualiza_o_proprio_zenite_na_ordem_certa() {
+    let (app, chamadas) = preparar(Falso::default());
+    assert!(app.atualizar_zenite().is_ok());
+    assert!(app.reiniciar_em().is_some());
+    assert_eq!(
+        *chamadas.lock().unwrap(),
+        vec![
+            Acao::Versao,
+            Acao::Tamanho,
+            Acao::Baixar,
+            Acao::Baixar,
+            Acao::Trocar
+        ]
+    );
+}
+
+#[test]
+fn nao_reabre_se_a_troca_falhar_ou_nao_houver_versao_nova() {
+    let (app, _) = preparar(Falso::default().com("Trocar", Err("hash diferente")));
+    assert_eq!(app.atualizar_zenite(), Err(sistema("hash diferente")));
+    assert_eq!(app.reiniciar_em(), None);
+
+    let (app, chamadas) = preparar(Falso::default().com("Versao", Ok("v0.0.1")));
+    assert!(app.atualizar_zenite().is_err());
+    assert_eq!(*chamadas.lock().unwrap(), vec![Acao::Versao]);
+}

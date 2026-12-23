@@ -12,6 +12,7 @@
     <div class="marca"><img class="logo" src="/logo.svg" alt="" width="44" height="44"><div><strong>Zênite</strong><small>Seu PC no ponto mais alto</small></div></div>
     <p class="rotulo">Suas peças</p>
     <nav id="categorias" aria-label="Categorias de peças"></nav>
+    <p id="versao" class="suave"></p>
     <button id="sair" class="secundario">Encerrar o Zênite</button>
   </aside>
   <main>
@@ -22,6 +23,11 @@
       </div>
       <button id="verificar" class="secundario">Verificar novamente</button>
     </header>
+
+    <section id="novidade" class="novidade" aria-live="polite" hidden>
+      <p id="novidade-texto"></p>
+      <button id="atualizar-zenite" class="acao">Atualizar e reabrir</button>
+    </section>
 
     <details class="ficha">
       <summary>Ficha completa do computador</summary>
