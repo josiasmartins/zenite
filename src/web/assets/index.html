@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zênite</title>
+  <link rel="icon" type="image/svg+xml" href="/logo.svg">
+  <link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+  <aside>
+    <div class="marca"><img class="logo" src="/logo.svg" alt="" width="44" height="44"><div><strong>Zênite</strong><small>Seu PC no ponto mais alto</small></div></div>
+    <nav id="categorias" aria-label="Categorias"></nav>
+    <button id="sair" class="discreto">Encerrar o Zênite</button>
+  </aside>
+  <main>
+    <header>
+      <div>
+        <h1 id="modelo">Analisando seu computador…</h1>
+        <p id="resumo"></p>
+      </div>
+      <button id="verificar" class="secundario">Verificar novamente</button>
+    </header>
+
+    <p id="aviso" class="aviso" role="alert" hidden></p>
+
+    <section class="painel" aria-labelledby="titulo-atualizacoes">
+      <div class="painel-topo">
+        <h2 id="titulo-atualizacoes">Atualizações</h2>
+        <button id="instalar" disabled>Instalar selecionadas</button>
+      </div>
+      <p id="estado" class="suave" aria-live="polite">Aguarde…</p>
+      <ul id="atualizacoes"></ul>
+    </section>
+
+    <div class="filtro">
+      <h2 id="titulo-lista">Todo o hardware</h2>
+      <input id="busca" type="search" placeholder="Buscar peça…" aria-label="Buscar peça">
+    </div>
+    <div id="dispositivos" class="grade"></div>
+  </main>
+
+  <dialog id="confirmacao">
+    <form method="dialog">
+      <h2>Confirmar instalação</h2>
+      <ul id="resumo-instalacao"></ul>
+      <p id="risco" class="aviso" hidden>Atualizar BIOS/firmware pode inutilizar o computador se for interrompido. Deixe o carregador conectado, não desligue e tenha a chave do BitLocker em mãos.</p>
+      <p class="suave">Ao continuar, você aceita os termos de licença desses pacotes.</p>
+      <label>Digite <strong id="palavra"></strong> para continuar
+        <input id="resposta" autocomplete="off">
+      </label>
+      <div class="acoes">
+        <button value="cancelar" class="secundario">Cancelar</button>
+        <button id="confirmar" value="confirmar" disabled>Instalar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/logica.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+:root {
+  color-scheme: dark;
+  --fundo: #0b0e17;
+  --lateral: #10141f;
+  --cartao: #161b29;
+  --borda: #252c3f;
+  --texto: #e8ebf4;
+  --suave: #8d96ad;
+  --destaque: #7c6cff;
+  --ciano: #38d6c6;
+  --alerta: #ffb454;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  min-height: 100vh;
+  background: radial-gradient(900px 500px at 80% -10%, #1c1a44 0, transparent 70%), var(--fundo);
+  color: var(--texto);
+  font: 14px/1.5 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+aside {
+  position: sticky; top: 0; height: 100vh;
+  display: flex; flex-direction: column; gap: 20px;
+  padding: 22px 16px;
+  background: var(--lateral);
+  border-right: 1px solid var(--borda);
+}
+.marca { display: flex; gap: 12px; align-items: center; }
+.marca strong { display: block; font-size: 20px; letter-spacing: .5px; }
+.marca small { color: var(--suave); }
+.logo { flex-shrink: 0; }
+nav { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; flex: 1; }
+button {
+  font: inherit; font-weight: 600; cursor: pointer;
+  border: 0; border-radius: 10px; padding: 10px 18px;
+  color: #fff; background: linear-gradient(135deg, var(--destaque), #5a8bff);
+}
+button:hover:not(:disabled) { filter: brightness(1.12); }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid var(--ciano); outline-offset: 2px; }
+.secundario, .discreto { background: var(--cartao); border: 1px solid var(--borda); color: var(--texto); }
+nav button {
+  display: flex; justify-content: space-between; text-align: left; flex-shrink: 0;
+  background: none; color: var(--suave); padding: 9px 12px;
+}
+nav button[aria-current="true"] { background: var(--cartao); color: var(--texto); }
+main { padding: 28px 32px; max-width: 1200px; width: 100%; min-width: 0; }
+header, .painel-topo, .filtro, .acoes { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+h1 { font-size: 26px; }
+h2 { font-size: 17px; }
+header p, .suave { color: var(--suave); }
+a { color: var(--ciano); }
+.aviso { margin-top: 16px; padding: 12px 16px; border: 1px solid var(--alerta); border-radius: 10px; color: var(--alerta); }
+.painel { margin: 22px 0 30px; padding: 20px; background: var(--cartao); border: 1px solid var(--borda); border-radius: 16px; }
+ul { list-style: none; padding: 0; }
+#atualizacoes label { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--borda); cursor: pointer; }
+#atualizacoes input { width: 18px; height: 18px; accent-color: var(--destaque); }
+#atualizacoes span:nth-of-type(1) { flex: 1; }
+.selo { padding: 2px 10px; border-radius: 99px; font-size: 12px; background: #23304d; color: var(--ciano); white-space: nowrap; }
+.selo.risco { background: #3d2c18; color: var(--alerta); }
+input[type="search"], dialog input {
+  font: inherit; color: var(--texto); background: var(--fundo);
+  border: 1px solid var(--borda); border-radius: 10px; padding: 9px 14px; min-width: 240px;
+}
+.grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-top: 16px; }
+article { padding: 16px; background: var(--cartao); border: 1px solid var(--borda); border-radius: 14px; overflow-wrap: anywhere; }
+article:hover { border-color: var(--destaque); }
+article h3 { font-size: 14px; margin: 8px 0 4px; }
+article p { color: var(--suave); font-size: 13px; }
+dialog {
+  margin: auto; width: min(480px, 92vw); padding: 24px;
+  background: var(--cartao); color: var(--texto); border: 1px solid var(--borda); border-radius: 16px;
+}
+dialog::backdrop { background: #000a; }
+dialog ul { margin: 14px 0; list-style: disc; padding-left: 20px; }
+dialog label { display: block; margin: 14px 0; }
+dialog input { display: block; width: 100%; margin-top: 6px; }
+.acoes { justify-content: flex-end; }
+@media (max-width: 720px) {
+  body { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  aside { position: static; height: auto; min-width: 0; }
+  nav { flex: none; flex-direction: row; overflow-x: auto; }
+  nav button { gap: 8px; white-space: nowrap; }
+  main { padding: 20px 16px; }
+}

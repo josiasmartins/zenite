@@ -1,0 +1,13 @@
+[package]
+name = "zenite"
+version = "0.2.0"
+edition = "2021"
+description = "Mostra todo o hardware do PC e instala drivers pelo Windows Update"
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
